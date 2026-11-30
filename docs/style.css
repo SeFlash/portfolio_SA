@@ -47,10 +47,18 @@ pre.code .s{color:#a5d6ff}
 pre.code .c{color:#8b949e}
 pre.code .n{color:#ff7b72}
 .artifact-note{color:var(--muted);font-size:.82rem;margin:0 0 18px}
+/* переключатель языка EN/RU */
+.lang{display:flex;justify-content:flex-end;gap:6px;align-items:center;padding:0;margin:0}
+.lang b,.lang a{border-radius:999px;padding:4px 12px;font-size:.76rem;font-weight:700;letter-spacing:.06em}
+.lang b{background:var(--accent-soft);color:var(--accent)}
+.lang a{background:var(--chip);color:var(--chip-fg);border:1px solid transparent}
+.lang a:hover{text-decoration:none;border-color:var(--accent);color:var(--accent)}
+.phead-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 24px}
+.phead-row .back{margin:0}
 footer{margin-top:40px;border-top:1px solid var(--border);padding:24px 0 36px;color:var(--muted);font-size:.85rem}
 @media print{
   body{background:#fff}
-  .back,.no-print{display:none}
+  .back,.lang,.no-print{display:none}
   .pbody h2{break-after:avoid}
   .tbl,pre.code,.mermaid-box{break-inside:avoid}
 }
