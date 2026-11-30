@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sergey Sozonov — Systems Analyst · FinTech</title>
+<meta name="description" content="Systems analyst portfolio: event-driven integrations, REST API and Kafka contract design, data models, compliance checks in the credit pipeline.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
+<style>
+:root{
+  --bg:#f6f7f9;--fg:#1c2433;--muted:#5b6676;--card:#ffffff;--border:#e3e7ee;
+  --accent:#2563eb;--accent-soft:#eef3fe;--chip:#eef1f6;--chip-fg:#3b4657
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0e1320;--fg:#e8ecf3;--muted:#98a2b3;--card:#161d2e;--border:#263150;
+    --accent:#7cb0ff;--accent-soft:#18233d;--chip:#1c2740;--chip-fg:#c3cbdb
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);line-height:1.65;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:0 auto;padding:0 22px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.hero{padding:84px 0 30px}
+.eyebrow{color:var(--accent);text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;font-weight:700;margin:0 0 14px}
+h1{font-size:clamp(2.1rem,5.4vw,3.1rem);line-height:1.12;margin:0 0 12px;letter-spacing:-.02em}
+.lead{color:var(--muted);font-size:1.12rem;max-width:64ch;margin:0 0 22px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.pill{background:var(--chip);color:var(--chip-fg);border-radius:999px;padding:6px 14px;font-size:.85rem;font-weight:600}
+.lang{display:flex;justify-content:flex-end;gap:6px;align-items:center;list-style:none;padding:0;margin:0 0 10px}
+.lang b,.lang a{border-radius:999px;padding:4px 12px;font-size:.76rem;font-weight:700;letter-spacing:.06em}
+.lang b{background:var(--accent-soft);color:var(--accent)}
+.lang a{background:var(--chip);color:var(--chip-fg);border:1px solid transparent}
+.lang a:hover{text-decoration:none;border-color:var(--accent);color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:26px 0 10px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 10px;text-align:center}
+.stat b{display:block;font-size:1.75rem;color:var(--accent);letter-spacing:-.02em;line-height:1.2}
+.stat span{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.stat.skill{display:flex;align-items:center;justify-content:center;min-height:88px;padding:14px 16px}
+.stat.skill b{font-size:.95rem;color:var(--accent);font-weight:700;line-height:1.35}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0 6px}
+.btn{display:inline-block;border-radius:10px;padding:12px 22px;font-weight:700;font-size:.95rem;border:1px solid transparent;transition:transform .15s,box-shadow .15s,border-color .15s}
+.btn:hover{text-decoration:none;transform:translateY(-1px)}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{box-shadow:0 6px 18px rgba(37,99,235,.35)}
+.btn-ghost{border-color:var(--border);color:var(--fg);background:var(--card)}
+.btn-ghost:hover{border-color:var(--accent)}
+.pipeline{display:flex;flex-wrap:wrap;gap:10px;list-style:none;padding:0;margin:0 0 26px;counter-reset:pl}
+.pipeline li{position:relative;flex:1 1 140px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px 12px 44px;font-size:.84rem;font-weight:600}
+.pipeline li::before{counter-increment:pl;content:counter(pl);position:absolute;left:13px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:.72rem;display:flex;align-items:center;justify-content:center;font-weight:800}
+.artifact-h{font-size:1.05rem;margin:34px 0 12px}
+pre.code{background:#0d1117;color:#c9d1d9;border:1px solid #21262d;border-radius:12px;padding:16px 18px;overflow:auto;font-size:.8rem;line-height:1.55;margin:0 0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre.code .k{color:#79c0ff}pre.code .s{color:#a5d6ff}pre.code .c{color:#8b949e}pre.code .n{color:#ff7b72}
+.artifact-note{color:var(--muted);font-size:.82rem;margin:0}
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+section{padding:46px 0 6px}
+h2{font-size:1.45rem;margin:0 0 6px;letter-spacing:-.01em}
+h2::before{content:"";display:inline-block;width:26px;height:4px;border-radius:2px;background:var(--accent);margin-right:12px;vertical-align:middle}
+.sec-sub{color:var(--muted);margin:0 0 24px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px;transition:box-shadow .2s,transform .2s}
+.card:hover{box-shadow:0 8px 28px rgba(15,23,42,.09);transform:translateY(-2px)}
+.num{color:var(--accent);font-weight:800;font-size:.85rem;letter-spacing:.08em}
+.card h3{margin:0;font-size:1.12rem;line-height:1.35}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.chip{background:var(--chip);color:var(--chip-fg);border-radius:6px;padding:3px 9px;font-size:.76rem;font-weight:600}
+.res{margin-top:auto;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0;padding:10px 14px;font-size:.9rem}
+.res b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:4px}
+.cardlink{font-size:.85rem;font-weight:700}
+.callout{background:var(--accent-soft);border:1px solid var(--border);border-radius:12px;padding:16px 20px;font-size:.92rem;color:var(--muted);margin:22px 0 0}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;list-style:none;padding:0;margin:0}
+.flow li{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
+.flow b{display:block;margin-bottom:6px}
+.contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:0 0 10px;padding:0;list-style:none}
+.clink{display:block;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;font-weight:700}
+.clink span{display:block;color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.1em;font-weight:600;margin-bottom:4px}
+.clink:hover{border-color:var(--accent);text-decoration:none;box-shadow:0 6px 20px rgba(37,99,235,.12)}
+footer{margin-top:60px;border-top:1px solid var(--border);padding:26px 0 40px;color:var(--muted);font-size:.85rem}
+@media (max-width:560px){.hero{padding:56px 0 20px}section{padding:36px 0 4px}}
+@media print{
+  body{background:#fff;color:#111}
+  .no-print{display:none}
+  .lang{display:none}
+  .cta{display:none}
+  section{padding:18px 0 2px}
+  .card,.stat{break-inside:avoid;box-shadow:none;transform:none}
+  .reveal{opacity:1;transform:none}
+  h2{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <nav class="lang" aria-label="Language / Язык"><a href="../" hreflang="ru">RU</a><b>EN</b></nav>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Sergey Sozonov</h1>
+    <p class="lead">Systems analysis in FinTech: event-driven integrations, REST&nbsp;API and Kafka contract design, data models, compliance checks in the credit pipeline.</p>
+    <ul class="pills">
+      <li class="pill">4+ years in systems analysis</li>
+      <li class="pill">FinTech · SaaS lending platform</li>
+      <li class="pill">Banks &amp; microfinance companies</li>
+      <li class="pill">Energy sector</li>
+    </ul>
+    <div class="stats">
+      <div class="stat"><b data-n="4" data-suffix="+">4+</b><span>years in systems analysis</span></div>
+      <div class="stat skill"><b>REST API design</b></div>
+      <div class="stat skill"><b>AsyncAPI design</b></div>
+      <div class="stat skill"><b>Databases (SQL)</b></div>
+      <div class="stat skill"><b>UML, BPMN, ERD modeling</b></div>
+      <div class="stat skill"><b>Requirements management</b></div>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://t.me/sozonov_serg">Message me on Telegram</a>
+      <a class="btn btn-ghost" href="#projects">View projects ↓</a>
+    </div>
+  </header>
+
+  <section id="about">
+    <h2>Specialization &amp; Experience</h2>
+    <p class="sec-sub">4+ years in systems analysis overall. Domains: FinTech (a SaaS lending platform for banks and microfinance companies), energy sector.</p>
+    <div class="callout">All projects were delivered as commercial engagements under NDA: company and system names are anonymized, artifacts redrawn, contract fragments rewritten with neutral names. <b>Methods, patterns and figures are real.</b></div>
+  </section>
+
+  <section id="projects">
+    <h2>Projects</h2>
+    <p class="sec-sub">Key projects — anonymized under NDA; approaches and results are real.</p>
+    <div class="grid">
+      <article class="card">
+        <span class="num">01</span>
+        <h3>Analytics dashboard in the client portal</h3>
+        <ul class="chips"><li class="chip">reverse-engineering 16+ REST APIs</li><li class="chip">TTL · quotas · throttling</li><li class="chip">Excel reports</li></ul>
+        <div class="res"><b>Key result</b>Delivered export of two report types in the portal dashboard UI — process and metrics reports. Produced the spec for the front-end and back-end teams.</div>
+        <a class="cardlink" href="01-dashboard.html">Read more →</a>
+      </article>
+      <article class="card">
+        <span class="num">02</span>
+        <h3>Event-driven integration with a collections CRM</h3>
+        <ul class="chips"><li class="chip">Kafka → REST</li><li class="chip">async request-reply</li><li class="chip">idempotency</li><li class="chip">80+ field mapping</li></ul>
+        <div class="res"><b>Key result</b>An end-to-end debt transfer pipeline.</div>
+        <a class="cardlink" href="02-collection.html">Read more →</a>
+      </article>
+      <article class="card">
+        <span class="num">03</span>
+        <h3>Integration with a core banking system</h3>
+        <ul class="chips"><li class="chip">11 AsyncAPI 3.0 contracts</li><li class="chip">error model</li><li class="chip">outbox</li><li class="chip">DLQ</li><li class="chip">contract-first</li></ul>
+        <div class="res"><b>Key result</b>Designed and delivered the integration of a BPM process and the bank's CFT ABS via an ACL.</div>
+        <a class="cardlink" href="03-bank.html">Read more →</a>
+      </article>
+      <article class="card">
+        <span class="num">04</span>
+        <h3>Compliance checks microservice</h3>
+        <ul class="chips"><li class="chip">6 connector contracts</li><li class="chip">FTS · FSSP · Arbitration courts</li></ul>
+        <div class="res"><b>Key result</b>Described and implemented pipeline checks for individuals and legal entities in the credit scoring process.</div>
+        <a class="cardlink" href="04-compliance.html">Read more →</a>
+      </article>
+    </div>
+  </section>
+
+  <section id="stack">
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">REST API</li><li class="chip">OpenAPI / Swagger</li><li class="chip">Apache Kafka</li>
+      <li class="chip">AsyncAPI 3.0</li><li class="chip">JSON Schema</li><li class="chip">MySQL</li>
+      <li class="chip">PostgreSQL</li><li class="chip">SQL</li><li class="chip">UML</li>
+      <li class="chip">BPMN</li><li class="chip">PlantUML</li><li class="chip">Mermaid</li>
+      <li class="chip">Jira</li><li class="chip">Confluence</li><li class="chip">Postman</li>
+      <li class="chip">Git</li><li class="chip">VS Code</li><li class="chip">DBeaver</li>
+      <li class="chip">Draw.io</li><li class="chip">dbdiagram.io</li><li class="chip">StormBPMN</li>
+      <li class="chip">Redpanda</li><li class="chip">Offset Explorer</li><li class="chip">152-FZ (PII law)</li>
+    </ul>
+  </section>
+
+  <section id="how">
+    <h2>How I work</h2>
+    <ol class="pipeline">
+      <li>Idea &amp; requirements</li>
+      <li>Contract (API / AsyncAPI)</li>
+      <li>AI auto-validation</li>
+      <li>Manual cross-check</li>
+      <li>Development</li>
+      <li>Acceptance</li>
+    </ol>
+    <ul class="flow">
+      <li><b>Contract-first</b>Contract before code: AI-powered auto-validation, manual cross-checking, versioning and a CHANGELOG. For every integration I pin down: the full contract description, idempotency (where needed), field mappings (DB ↔ API, system ↔ system), behavior scenarios for errors and unavailability, correlation keys, NFRs.</li>
+      <li><b>Diagrams &amp; models</b>UML — Mermaid, PlantUML; BPMN — StormBPMN, BPMS; ER — dbdiagram, ERStudio (DBML).</li>
+      <li><b>Full SDLC</b>The whole spectrum of work from idea to acceptance, involved at every stage.</li>
+    </ul>
+    <h3 class="artifact-h">Artifact: an AsyncAPI 3.0 contract fragment (anonymized, based on project 3)</h3>
+    <pre class="code"><span class="k">asyncapi</span>: <span class="n">3.0.0</span>
+<span class="k">info</span>:
+  <span class="k">title</span>: <span class="s">"Contract status change event"</span>
+<span class="k">channels</span>:
+  <span class="k">contract.banking.v1</span>:
+    <span class="k">address</span>: contract.banking.v1
+    <span class="k">messages</span>:
+      <span class="k">contractStatusChanged</span>:
+        <span class="k">payload</span>:
+          <span class="k">type</span>: object
+          <span class="k">required</span>: [event_id, contract_id, status, occurred_at]
+          <span class="k">properties</span>:
+            <span class="k">event_id</span>: { <span class="k">type</span>: string, <span class="k">format</span>: uuid }            <span class="c"># deduplication</span>
+            <span class="k">contract_id</span>: { <span class="k">type</span>: string }
+            <span class="k">status</span>: { <span class="k">type</span>: string, <span class="k">enum</span>: [ACTIVE, DELINQUENT, CLOSED] }
+            <span class="k">occurred_at</span>: { <span class="k">type</span>: string, <span class="k">format</span>: date-time }
+<span class="k">x-error-model</span>:
+  <span class="k">validation_error</span>:    { <span class="k">code</span>: <span class="n">422</span>, <span class="k">retry</span>: <span class="n">false</span> }
+  <span class="k">duplicate_event</span>:     { <span class="k">treated_as</span>: <span class="s">success</span> }               <span class="c"># idempotency</span>
+  <span class="k">service_unavailable</span>: { <span class="k">code</span>: <span class="n">503</span>, <span class="k">retry</span>: <span class="n">true</span>, <span class="k">backoff</span>: <span class="s">exponential</span> }</pre>
+    <p class="artifact-note">A synthetic example showing how I pin down idempotency, status models and a unified error model right in the contract.</p>
+  </section>
+
+  <section id="contacts">
+    <h2>Contacts</h2>
+    <ul class="contacts">
+      <li><a class="clink" href="mailto:seflash112@gmail.com"><span>E-mail</span>seflash112@gmail.com</a></li>
+      <li><a class="clink" href="https://t.me/sozonov_serg"><span>Telegram</span>@sozonov_serg</a></li>
+      <li><a class="clink" href="https://vk.ru/sozonovserg"><span>VK</span>vk.ru/sozonovserg</a></li>
+    </ul>
+    <p class="no-print" style="margin:14px 0 0"><a class="btn btn-ghost" href="#" onclick="window.print();return false">Print / PDF</a></p>
+  </section>
+
+  <footer>© 2026 Sergey Sozonov · A static 5-page site, sources in <a href="https://github.com/SeFlash/portfolio_SA">this repository</a>, published via GitHub Pages.</footer>
+</div>
+<script>
+(function(){
+  document.querySelectorAll('.stat b[data-n]').forEach(function(el){
+    var target=parseFloat(el.dataset.n)||0,suffix=el.dataset.suffix||'',t0=null,dur=900;
+    function step(t){if(!t0)t0=t;var p=Math.min((t-t0)/dur,1);p=1-Math.pow(1-p,3);
+      el.textContent=Math.round(target*p)+suffix;if(p<1)requestAnimationFrame(step);}
+    requestAnimationFrame(step);
+  });
+  document.querySelectorAll('section,.card').forEach(function(el){el.classList.add('reveal')});
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){
+    if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}
+  })},{threshold:.1});
+  document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
+})();
+</script>
+</body>
+</html>

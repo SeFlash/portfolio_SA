@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 1 · Excel report exports for the portal analytics dashboard — Sergey Sozonov</title>
+<meta name="description" content="Project: Excel report exports for the client portal analytics dashboard. Reverse-engineering 16+ REST APIs, async request-reply, TTL/quotas/throttling, 152-FZ.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/01-dashboard.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/01-dashboard.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/01-dashboard.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../01-dashboard.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Project 1. Excel report exports for the analytics dashboard of a client portal</h1>
+    <blockquote class="pquote">FinTech, SaaS lending platform · role: systems analyst (full cycle — from requirements to acceptance) · an NDA project, details anonymized</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Context</h2>
+    <p>The platform's client portal includes a funnel dashboard (conversion by process steps). Tenant users (dozens of organizations) need Excel exports for convenient analytics.</p>
+    <h2>Task</h2>
+    <p>Design the Excel report export feature for the dashboard: from requirements gathering to the spec for the front-end and back-end teams.</p>
+    <h2>My role and what I did</h2>
+    <ol>
+      <li><b>Analytics microservice audit</b>: reverse-engineering and documentation of <b>16+ REST API methods</b> (realtime/retro slices, paginated drill-downs, multi-tenancy, header-based authorization)</li>
+      <li><b>MySQL data model analysis</b>: process and interaction worktables, JSON columns with client attributes; mapped report fields onto DB tables</li>
+      <li><b>API contract design</b>: extending existing endpoints (parameterization) and new methods</li>
+      <li><b>NFRs and overload protection</b>: 72h file TTL, request anti-duplication, throttling, per-tenant quotas</li>
+      <li><b>Specification of 2 Excel report types</b> (including a conversion metrics funnel): metric formulas, an EN→RU step localization dictionary, negotiation of report field sets</li>
+      <li><b>PII</b>: field whitelist, masking, 152-FZ compliance</li>
+      <li><b>Process</b>: a decision log, an open questions register, acceptance criteria; the final spec (Markdown), microservice and method documentation (Confluence)</li>
+    </ol>
+    <h2>Key decision: async request-reply instead of a synchronous report</h2>
+    <p>Sequence diagram:</p>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    participant U as Portal user
+    participant API as Reports API
+    participant W as Generation worker
+    participant S as File storage
+
+    U->>API: POST /reports {parameters}
+    API->>API: anti-duplicate: active task with the same parameters?
+    API-->>U: 202 Accepted + task_id (status "Processing")
+    API->>W: task to queue
+    W->>S: file (TTL 72h)
+    U->>API: GET /reports/{id} (adaptive polling)
+    API-->>U: 200 Ready → link
+    U->>S: GET file (repeat — no regeneration)
+    </pre></div>
+    <p>The report generation status bar uses adaptive polling:</p>
+    <ul>
+      <li>after a successful form submission — list cache invalidation and an immediate refetch;</li>
+      <li>if the list has <code>pending</code> entries — poll the list every <b>7 seconds</b>;</li>
+      <li>ready entries — background refresh every <b>60 seconds</b>;</li>
+      <li>when the <code>pending</code> list empties — one forced refetch;</li>
+      <li>with an empty <code>pending</code> list, aggressive polling is disabled.</li>
+    </ul>
+    <h2>Result</h2>
+    <ul>
+      <li>2 report types in production (metrics and process) across 3 different processes, including a step conversion funnel</li>
+      <li>A complete spec (structure: requirements → NFRs → data model → REST API contracts → acceptance criteria → acceptance)</li>
+      <li>Overload protection (quotas/throttling/TTL) designed before development started</li>
+      <li>Delivered via a microservice architecture, with data enrichment through calls to the financial core</li>
+    </ul>
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">REST API</li><li class="chip">MySQL</li><li class="chip">JSON</li>
+      <li class="chip">async request-reply</li><li class="chip">polling</li>
+      <li class="chip">Confluence</li><li class="chip">Jira</li><li class="chip">Markdown</li>
+    </ul>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

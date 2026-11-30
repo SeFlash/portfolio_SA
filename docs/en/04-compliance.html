@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 4 · Compliance checks microservice for the credit pipeline — Sergey Sozonov</title>
+<meta name="description" content="Project: a compliance checks microservice for the credit pipeline. 6 connector contracts (FTS/FSSP/Arbitration courts), sync/async modes, pagination, retries.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/04-compliance.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/04-compliance.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/04-compliance.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../04-compliance.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Project 4. A compliance checks microservice for the credit pipeline</h1>
+    <blockquote class="pquote">FinTech · role: systems analyst — <b>designed and documented the contracts (connectors) of six checks</b> · an NDA project, names anonymized</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Context</h2>
+    <p>The credit pipeline (a BPM engine) checks borrowers against external state registries via a data aggregator before disbursement.</p>
+    <h2>Task</h2>
+    <p>Design the contracts of six check connectors: input, external API call, response parsing, aggregation, recommendation, errors.</p>
+    <h2>Six contracts</h2>
+    <table class="tbl">
+      <tr><th>#</th><th>Check</th><th>External source</th><th>Input → result</th></tr>
+      <tr><td>1</td><td>Individual's INN (tax ID)</td><td>FTS</td><td>Full name + passport → INN</td></tr>
+      <tr><td>2</td><td>Individual statuses: self-employment, sole proprietorship, disqualification, bankruptcy</td><td>FTS</td><td>INN → statuses</td></tr>
+      <tr><td>3</td><td>Enforcement proceedings (individuals)</td><td>FSSP</td><td>Full name + date of birth → proceedings list (all pages)</td></tr>
+      <tr><td>4</td><td>Enforcement proceedings (legal entities)</td><td>FSSP</td><td>INN → proceedings list (all pages) + recommendation</td></tr>
+      <tr><td>5</td><td>Account freezes (FTS rulings)</td><td>FTS</td><td>INN → active operation suspensions</td></tr>
+      <tr><td>6</td><td>Arbitration case participation</td><td>Arbitration courts</td><td>INN → roles (plaintiff/defendant/third party), all pages</td></tr>
+    </table>
+    <h2>Architecture: two modes of one connector</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+flowchart TB
+    subgraph Sync ["Synchronous path (inside the BPM process)"]
+        B[BPM worker] --> H[Topic handler] --> C[Check connector]
+    end
+    subgraph Async ["Asynchronous path (via API)"]
+        R[HTTP request] --> Q[Task queue] --> W[Queue worker]
+        W --> C
+        W -- "result callback" --> Core[Platform core]
+    end
+    C --> D[External registry API]
+    C --> J[(Call log)]
+    </pre></div>
+    <p>The synchronous path — checks inside the BPMN process (a topic handler). The asynchronous path — an HTTP request, queuing, an <b>instant empty 200</b>, the result returns to the core via a callback from the worker. Every external API call is logged.</p>
+    <h2>Cross-cutting solutions across all contracts</h2>
+    <ol>
+      <li><b>Fallback parameter resolution</b>: optional inputs (full name, INN, date of birth) are fetched from lead data via the Core API — the contracts survive a "minimum input"</li>
+      <li><b>External response pagination</b>: walk all pages (<code>next_page</code>), merge into a single list — the check result is always complete</li>
+      <li><b>Error policy</b>: network errors and 5xx → retries (a configurable limit); 4xx → passed "as is" as a business result, no retry</li>
+      <li><b>Security</b>: the API key lives only in the secret store — banned from input parameters, logs, job results and reports</li>
+      <li><b>Scoring recommendation</b>: no records → <code>APPROVE</code>; records found → <code>DENY</code> with aggregated data; "object not found" → a dedicated BPMN error code, not a "success without data"</li>
+    </ol>
+    <h2>Contract format (a structure example, anonymized)</h2>
+    <p>Each of the 6 contracts follows one structure:</p>
+    <pre class="code"><span class="n">1.</span> <span class="k">General info</span>        — name, code, topic, object, external source, env flag
+<span class="n">2.</span> <span class="k">Input parameters</span>    — table: parameter / type / mandatory /
+                          fallback ("if not passed — from lead data")
+<span class="n">3.</span> <span class="k">External request</span>    — method, address, query parameters and their sources
+<span class="n">4.</span> <span class="k">Expected responses</span>  — all branches: with data / no data / error (JSON)
+<span class="n">5.</span> <span class="k">Algorithm</span>           — steps, pagination, aggregation, recommendation
+<span class="n">6.</span> <span class="k">Error handling</span>      — retries, codes, BPMN errors</pre>
+    <h2>Result</h2>
+    <ul>
+      <li>6 connector contracts accepted by the development team and running in production in both modes (sync/async)</li>
+      <li>The unified contract format cut the time to describe new checks (a new check is added "by template")</li>
+    </ul>
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">REST API</li><li class="chip">BPMN integrations</li>
+      <li class="chip">task queues</li><li class="chip">pagination</li><li class="chip">retries</li>
+      <li class="chip">JSON</li><li class="chip">Confluence</li><li class="chip">Jira</li>
+    </ul>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

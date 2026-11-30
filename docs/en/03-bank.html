@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 3 · Event-driven integration with a banking system: 11 contracts — Sergey Sozonov</title>
+<meta name="description" content="Project: event-driven integration with a banking system. 11 AsyncAPI 3.0 contracts, a unified error model, outbox, DLQ, contract-first, a specs audit.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/03-bank.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/03-bank.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/03-bank.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../03-bank.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Project 3. Event-driven integration with a banking system: 11 contracts</h1>
+    <blockquote class="pquote">FinTech · role: systems analyst (contracts and the exchange model) · an NDA project, names anonymized</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Context</h2>
+    <p>Three systems must exchange events and operations: a <b>business process orchestrator</b> (an executable BPMN scheme), an <b>adapter service (ACL)</b> and the customer's <b>external banking system (CFT ABS)</b>. Messaging is event-driven via Kafka; operations are binary (success/error) with a full lifecycle.</p>
+    <h2>Task</h2>
+    <p>Design the integration contract layer + a full service description: contracts for all operations, data mappings, a unified error handling model, data transformation rules, and an audit of the bank team's existing specifications.</p>
+    <h2>Exchange architecture</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+flowchart LR
+    O["Business process orchestrator (BPM)"] -- "events/commands" --> P["Adapter service (ACL)"]
+    P -- "11 operation contracts" --> B["External banking system (CFT ABS)"]
+    B -- "results, errors, responses" --> P
+    P -- "operation results" --> O
+    </pre></div>
+    <h2>What I did</h2>
+    <ol>
+      <li><b>11 integration contracts</b> (AsyncAPI 3.0, JSON Schema + textual specs) for event exchange over Kafka — one per business operation, with versioning and a CHANGELOG</li>
+      <li><b>A unified error handling model for the 11 operations</b>:
+        <ul>
+          <li>error code catalogs per operation</li>
+          <li><b>idempotency rules</b> (operation keys, retry behavior)</li>
+          <li>a consistent delivery guarantee (<b>outbox</b>)</li>
+          <li>a <b>DLQ strategy</b> + a triage process</li>
+          <li>handling of <b>indeterminate and late responses</b> (timeout ≠ failure: re-request the status from the executor)</li>
+        </ul>
+      </li>
+      <li><b>Contract-first in practice</b>:
+        <ul>
+          <li>field mappings across the three systems (an end-to-end register of <b>150+ parameters</b>)</li>
+          <li>validation and format transformation rules</li>
+          <li><b>automatic validation of message examples against schemas</b> — every contract was validated before handoff to development</li>
+        </ul>
+      </li>
+      <li><b>Audit of the bank team's specs</b>: reconciling independently written descriptions of the same exchange → <b>a register of 19 discrepancies</b> with P0/P1/P2 prioritization, a rework report, a backlog of questions for the external partner with ready solutions</li>
+      <li><b>Test cases</b>: positive/negative, minimal mandatory sets, boundary values; sequence diagrams (Mermaid) and decision tables</li>
+      <li><b>A service specification</b> with a full description of the service's mechanics and purpose for handover to the customer.</li>
+    </ol>
+    <h2>An anonymized operation contract fragment</h2>
+    <pre class="code"><span class="k">asyncapi</span>: <span class="n">3.0.0</span>
+<span class="k">info</span>:
+  <span class="k">title</span>: <span class="s">Operation "Object status change" (anonymized)</span>
+<span class="k">channels</span>:
+  <span class="k">partner.events.v1</span>:
+    <span class="k">address</span>: partner.events.v1
+    <span class="k">messages</span>:
+      <span class="k">objectStatusChanged</span>:
+        <span class="k">payload</span>:
+          <span class="k">type</span>: object
+          <span class="k">required</span>: [external_id, status, occurred_at]
+          <span class="k">properties</span>:
+            <span class="k">external_id</span>: { <span class="k">type</span>: string, <span class="k">maxLength</span>: <span class="n">50</span> }
+            <span class="k">status</span>: { <span class="k">type</span>: string, <span class="k">enum</span>: [ACTIVE, DELINQUENT, CLOSED] }
+            <span class="k">occurred_at</span>: { <span class="k">type</span>: string, <span class="k">format</span>: date-time }
+<span class="k">operations</span>:
+  <span class="k">onObjectStatusChanged</span>:
+    <span class="k">action</span>: receive
+    <span class="k">channel</span>: partner.events.v1</pre>
+    <h2>Result</h2>
+    <ul>
+      <li>11 contracts in production; the unified error model closed the "unwritten scenarios" that used to surface at team boundaries</li>
+      <li>An audit of the bank team's documentation</li>
+      <li>Schema auto-validation became a team practice (contracts no longer diverge from examples)</li>
+    </ul>
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">Apache Kafka</li><li class="chip">AsyncAPI 3.0</li><li class="chip">JSON Schema</li>
+      <li class="chip">outbox</li><li class="chip">DLQ</li><li class="chip">idempotency</li>
+      <li class="chip">contract versioning</li><li class="chip">Python (validation)</li>
+      <li class="chip">Mermaid</li><li class="chip">Redpanda</li><li class="chip">Offset Explorer</li>
+      <li class="chip">VS Code</li><li class="chip">GitLab</li>
+    </ul>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

@@ -9,6 +9,9 @@
 <meta property="og:description" content="Событийные интеграции · REST API · Kafka · AsyncAPI · модели данных · комплаенс">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
 <style>
 :root{
   --bg:#f6f7f9;--fg:#1c2433;--muted:#5b6676;--card:#ffffff;--border:#e3e7ee;
@@ -34,6 +37,11 @@ h1{font-size:clamp(2.1rem,5.4vw,3.1rem);line-height:1.12;margin:0 0 12px;letter-
 .lead{color:var(--muted);font-size:1.12rem;max-width:64ch;margin:0 0 22px}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
 .pill{background:var(--chip);color:var(--chip-fg);border-radius:999px;padding:6px 14px;font-size:.85rem;font-weight:600}
+.lang{display:flex;justify-content:flex-end;gap:6px;align-items:center;list-style:none;padding:0;margin:0 0 10px}
+.lang b,.lang a{border-radius:999px;padding:4px 12px;font-size:.76rem;font-weight:700;letter-spacing:.06em}
+.lang b{background:var(--accent-soft);color:var(--accent)}
+.lang a{background:var(--chip);color:var(--chip-fg);border:1px solid transparent}
+.lang a:hover{text-decoration:none;border-color:var(--accent);color:var(--accent)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:26px 0 10px}
 .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 10px;text-align:center}
 .stat b{display:block;font-size:1.75rem;color:var(--accent);letter-spacing:-.02em;line-height:1.2}
@@ -84,6 +92,7 @@ footer{margin-top:60px;border-top:1px solid var(--border);padding:26px 0 40px;co
 @media print{
   body{background:#fff;color:#111}
   .no-print{display:none}
+  .lang{display:none}
   .cta{display:none}
   section{padding:18px 0 2px}
   .card,.stat{break-inside:avoid;box-shadow:none;transform:none}
@@ -95,6 +104,7 @@ footer{margin-top:60px;border-top:1px solid var(--border);padding:26px 0 40px;co
 <body>
 <div class="wrap">
   <header class="hero">
+    <nav class="lang" aria-label="Язык / Language"><b>RU</b><a href="en/" hreflang="en">EN</a></nav>
     <p class="eyebrow">Портфолио · системный аналитик</p>
     <h1>Сергей Созонов</h1>
     <p class="lead">Системный анализ в финтехе: событийные интеграции, проектирование REST&nbsp;API и контрактов Kafka, модели данных, комплаенс-проверки кредитного конвейера.</p>

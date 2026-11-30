@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 2 · Event-driven integration with a collections CRM — Sergey Sozonov</title>
+<meta name="description" content="Project: event-driven integration with a collections CRM. Kafka → adapter → REST, async request-reply, idempotency, 80+ field mapping.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/02-collection.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/02-collection.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/02-collection.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../02-collection.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Project 2. Event-driven integration with a collections CRM</h1>
+    <blockquote class="pquote">FinTech, SaaS lending platform · role: systems analyst (the full integration spec) · an NDA project, names anonymized</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Context</h2>
+    <p>The platform must transfer overdue debt to an <b>external collections CRM</b>: contracts (cases), payments, status changes. The counterparty accepts REST only; internal events use Kafka.</p>
+    <h2>Task</h2>
+    <p>Design an event-driven "platform core → external CRM" integration: the full cycle — triggers, contracts, transport, error handling, idempotency, monitoring.</p>
+    <h2>Solution: Kafka → adapter → REST, with async confirmation</h2>
+    <p>Instead of a plain "Kafka consumer writes to the CRM" — a dedicated <b>adapter service</b> that filters events by business conditions, enriches data via callbacks to the core (REST), transforms formats, batches and sends.</p>
+    <p><b>8 handled event types</b> (the core's outbound topic contract):</p>
+    <table class="tbl">
+      <tr><th>Event</th><th>Processing condition</th></tr>
+      <tr><td><code>CONTRACT_STATUS_CHANGED</code></td><td>status IN ("Overdue", "Restructured overdue")</td></tr>
+      <tr><td><code>CONTRACT_CLOSE</code></td><td>closing status = "Closed by assignment"</td></tr>
+      <tr><td><code>CONTRACT_PROLONGATION</code></td><td>contract prolongation</td></tr>
+      <tr><td><code>CONTRACT_NEW_SCHEDULE</code></td><td>new schedule (credit holidays, etc.)</td></tr>
+      <tr><td><code>FUNDTRANSACTION_SAVE</code></td><td>payment on a contract</td></tr>
+      <tr><td><code>CONTRACT_BALANCE_CHANGED</code> / <code>CONTRACT_BALANCE_CHANGE_ROLLBACK</code></td><td>balance snapshots</td></tr>
+      <tr><td><code>CONTRACT_REPAYMENT_ROLLBACK</code></td><td>payment rollback</td></tr>
+    </table>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    participant K as Kafka (core events)
+    participant A as Adapter
+    participant Core as Core API (enrichment)
+    participant CRM as External CRM
+
+    K->>A: event (CONTRACT_STATUS_CHANGED: "Overdue")
+    A->>Core: GET contract/debtor data (80+ field mapping)
+    A->>CRM: POST /api/v1/cases {batch: 1 case, webhook_url}
+    CRM-->>A: 202 Accepted + batch_id (queued statuses — not final!)
+    CRM-->>A: POST webhook: per-item result (created / error+code)
+    alt temporary error (network, 5xx)
+        A->>A: retry with backoff, attempt limit → parking + alert
+    else business error (validation_error)
+        A->>A: logged in the journal, manual handling
+    end
+    A->>A: fallback: GET batch status (if no webhook within SLA)
+    </pre></div>
+    <h2>Key decisions</h2>
+    <ol>
+      <li><b>Async request-reply</b>: HTTP 202 + batch_id + a webhook with per-item statuses — the CRM does not create entities instantly; the final result arrives via a callback</li>
+      <li><b>Idempotency</b> by business keys: <code>external_case_id</code> / <code>external_payment_id</code>; a repeat with an exact match → a "safe duplicate" (success), with a mismatch → a "conflict" (sender error) — double delivery excluded</li>
+      <li><b>Small batches</b> ("1 batch = 1 entity") — a deliberate trade-off: granular per-item statuses and simple diagnostics instead of throughput</li>
+      <li><b>An error code catalog</b>: per-field validation (for every field!), "case already exists", "payment conflict", "case not found" — every code has an owner and a route (auto-retry / manual handling)</li>
+      <li><b>Monitoring</b>: external_id + batch_id correlation; a fallback status poll for a lost webhook</li>
+    </ol>
+    <h2>Contract evolution (production)</h2>
+    <p>The outbound event contract evolved: over the project's lifetime we added status-change handling, new fields and enrichment routes, and tightened validation (phone numbers) — all changes went through versioning and a CHANGELOG without breaking consumers.</p>
+    <h2>Result</h2>
+    <ul>
+      <li>A complete spec (13 sections): triggers, contracts, transport, errors, idempotency, NFRs, acceptance; an <b>80+ field</b> mapping onto <b>15+ methods</b> of the core REST API</li>
+      <li>The adapter service ER model and service APIs for status control (case/payment/batch)</li>
+      <li>The integration in production, contract evolution across versions</li>
+    </ul>
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">Apache Kafka</li><li class="chip">REST API (HTTPS, JSON, API Key/Bearer)</li>
+      <li class="chip">webhook</li><li class="chip">idempotency</li><li class="chip">backoff</li>
+      <li class="chip">JSON schemas</li><li class="chip">draw.io</li><li class="chip">Confluence</li>
+    </ul>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>
