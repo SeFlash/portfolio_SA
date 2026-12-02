@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Сергей Созонов — системный аналитик</title>
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/CV_Sozonov_System_Analyst_RU.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/CV_Sozonov_System_Analyst_EN.html">
+<style>
+  body { font-family: Helvetica, Arial, sans-serif; color: #1a1a1a; margin: 0; background: #fff; }
+  .page { max-width: 780px; margin: 0 auto; padding: 40px 48px; line-height: 1.38; font-size: 11.5pt; }
+  h1 { font-size: 19pt; margin: 0 0 2px 0; letter-spacing: 0.5px; }
+  .subtitle { font-size: 13pt; color: #333; font-weight: 600; margin: 0 0 4px 0; }
+  .contacts, .sites { font-size: 9.5pt; color: #444; margin: 0 0 2px 0; }
+  .location { font-size: 9.5pt; color: #555; font-style: italic; margin: 0 0 14px 0; }
+  h2 { font-size: 12.5pt; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1.5px solid #333; padding-bottom: 3px; margin: 18px 0 8px 0; }
+  p.summary { margin: 0 0 4px 0; }
+  .skills p { margin: 4px 0; }
+  .skills .cat { font-weight: 700; }
+  .job-title { font-weight: 700; font-size: 11.5pt; }
+  .job-dates { float: right; font-size: 10pt; color: #444; }
+  .job-context { font-style: italic; color: #444; font-size: 10.5pt; margin: 2px 0 4px 0; }
+  .proj { font-weight: 700; margin: 8px 0 3px 0; }
+  ul { margin: 2px 0 6px 0; padding-left: 18px; }
+  li { margin: 1.5px 0; }
+  .edu p { margin: 3px 0; }
+  .additional { font-size: 10.5pt; color: #444; }
+  .cvnav { font-size: 9.5pt; color: #777; margin: 0 0 12px 0; }
+  .cvnav a { color: #2563eb; text-decoration: none; }
+  .cvnav a:hover { text-decoration: underline; }
+  @media print { .page { padding: 0; max-width: 100%; } .cvnav { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cvnav"><a href="index.html">← Портфолио</a> · <a href="../en/CV_Sozonov_System_Analyst_EN.html" hreflang="en">EN</a></div>
+
+<h1>СЕРГЕЙ СОЗОНОВ</h1>
+<p class="subtitle">Системный аналитик&nbsp;&nbsp;|&nbsp;&nbsp;Финтех · Интеграции · Проектирование API</p>
+<p class="location">Москва, Россия (GMT+3) · открыт к удалённой работе и релокации</p>
+<p class="contacts">Телефон: +7 912 877-40-63 | E-mail: seflash112@gmail.com | Telegram: @sozonov_serg</p>
+<p class="sites">GitHub: github.com/SeFlash | LinkedIn: https://www.linkedin.com/in/sergey-sozonov/</p>
+
+<h2>О себе</h2>
+<p class="summary">5+ лет коммерческого опыта в IT: тестирование (1+ год), системный анализ (4+ года); последние 1,5 года — системный анализ в финтехе. Сейчас проектирую событийные интеграции для SaaS-платформы кредитного конвейера для банков и кредитных организаций: автор 11 контрактов AsyncAPI для интеграции с АБС банка через Kafka и единой модели обработки ошибок (идемпотентность, outbox, DLQ). Веду полный жизненный цикл продукта — от бизнес-анализа и спецификации требований до проектирования API и моделей данных, тестирования и сопровождения в проде.</p>
+
+<h2>Навыки</h2>
+<div class="skills">
+<p><span class="cat">Интеграции и API:</span> REST API (OpenAPI/Swagger), событийная архитектура, Apache Kafka, AsyncAPI 3.0, JSON Schema, вебхуки, проектирование идемпотентности и обработки ошибок, gRPC (ознакомлен)</p>
+<p><span class="cat">Данные:</span> SQL (MySQL, PostgreSQL, MS SQL), моделирование данных, ERD, оптимизация запросов, DBeaver</p>
+<p><span class="cat">Моделирование и документация:</span> UML (Sequence, Use Case, Activity), BPMN (AS-IS/TO-BE), статусные модели, PlantUML, Mermaid, Markdown, Confluence</p>
+<p><span class="cat">Процессы и инструменты:</span> Jira, Scrum/Kanban, UAT, Postman, Python (валидация контрактов), GenAI/ИИ-агенты для подготовки спецификаций</p>
+<p><span class="cat">Языки:</span> русский — родной · английский — B1</p>
+</div>
+
+<h2>Опыт работы</h2>
+
+<div class="job">
+<p><span class="job-title">Системный аналитик — Brainysoft (SaaS-платформа кредитования, финтех)</span><span class="job-dates">сент. 2025 – наст. время</span></p>
+<p class="job-context">SaaS-платформа кредитного конвейера для банков и МФО (Shinhan Finance, Toyota Financial Services, Realist Bank и другие). Scrum/Kanban.</p>
+<p class="proj">Интеграция с АБС банка (оркестратор BPM ↔ АБС, Kafka):</p>
+<ul>
+<li>Спроектировал 11 интеграционных контрактов (AsyncAPI 3.0, JSON Schema) для событийного обмена между оркестратором BPM, сервисом-адаптером и АБС банка</li>
+<li>Построил единую модель обработки ошибок для 11 операций: каталоги кодов ошибок, правила идемпотентности, транзакционный outbox, стратегия DLQ, обработка неопределённых и поздних ответов</li>
+<li>Применил contract-first: сквозные маппинги полей между системами, правила валидации и трансформации, версионирование контрактов, CHANGELOG, реестр из 150+ параметров</li>
+<li>Автоматизировал валидацию примеров сообщений против схем до передачи в разработку (Python)</li>
+<li>Проводил интеграционное тестирование Kafka в контуре банка и на dev-стендах (Redpanda, Offset Explorer); вёл реестр расхождений документации партнёра (P0/P1/P2) с бэклогом решений</li>
+</ul>
+<p class="proj">Интеграция с коллекторской CRM:</p>
+<ul>
+<li>Автор полного ТЗ интеграции (13 разделов): Kafka → REST API, async request-reply (HTTP 202 + batch_id, per-item-статусы через вебхук)</li>
+<li>Описал 5 типов событий Kafka с параметрами, ключами партиционирования и заголовками; идемпотентность по внешним бизнес-ключам; каталог кодов ошибок</li>
+<li>Выполнил маппинг 80+ полей на 15+ REST-методов; спроектировал ER-модель и API контроля статусов</li>
+</ul>
+<p class="proj">Отчёты для личного кабинета заёмщика (аналитический дашборд):</p>
+<ul>
+<li>Реверс-инжиниринг и документирование 16+ REST-методов микросервиса аналитики (realtime/ретро-срезы, пагинация, мульти-тенантность)</li>
+<li>Спроектировал асинхронную генерацию отчётов с TTL, анти-дублями запросов, троттлингом и квотами на тенанта (адаптивный polling)</li>
+</ul>
+<p class="proj">Дополнительно:</p>
+<ul>
+<li>Оптимизировал SQL-запрос отчёта — генерация отчёта по действующим кредитам и внебалансовым суммам ускорилась в 10 раз</li>
+<li>Автор ТЗ интеграции сервиса проверок по исполнительным производствам (ФССП) через REST API</li>
+<li>Сократил время подготовки спецификаций в 5 раз за счёт внедрения GenAI/ИИ-агентов</li>
+</ul>
+</div>
+
+<div class="job">
+<p><span class="job-title">Системный аналитик — СО ЕЭС (системный оператор единой электроэнергетической сети)</span><span class="job-dates">июль 2013 – апр. 2016</span></p>
+<ul>
+<li>Участвовал во внедрении 2 новых и модернизации 3 корпоративных информационных систем — введены в эксплуатацию без критических сбоев благодаря сквозному анализу требований и приёмочному тестированию</li>
+<li>Настраивал обмен данными со смежными организациями (XML, CSV) и контроль потока телеметрии; оптимизировал SQL для расчётов критичных параметров энергосети</li>
+<li>Получил благодарственное письмо за вклад в работу филиала</li>
+</ul>
+</div>
+
+<h2>Образование</h2>
+<div class="edu">
+<p>Магистр, «Программная инженерия» — ИжГТУ им. М.Т. Калашникова, 2013</p>
+<p>Профессиональная переподготовка: системный аналитик (2025) · руководитель проектов (2026)</p>
+</div>
+
+<h2>Дополнительно</h2>
+<p class="additional">2016–2025 — предпринимательство вне IT (коучинг, продажи, прямая работа с клиентами, переговоры); в 2025 вернулся в IT после целенаправленной переподготовки</p>
+
+</div>
+</body>
+</html>
