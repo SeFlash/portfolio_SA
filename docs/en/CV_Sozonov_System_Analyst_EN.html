@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sergey Sozonov — System Analyst</title>
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/CV_Sozonov_System_Analyst_EN.html">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/CV_Sozonov_System_Analyst_RU.html">
+<style>
+  body { font-family: Helvetica, Arial, sans-serif; color: #1a1a1a; margin: 0; background: #fff; }
+  .page { max-width: 780px; margin: 0 auto; padding: 40px 48px; line-height: 1.38; font-size: 11.5pt; }
+  h1 { font-size: 19pt; margin: 0 0 2px 0; letter-spacing: 0.5px; }
+  .subtitle { font-size: 13pt; color: #333; font-weight: 600; margin: 0 0 4px 0; }
+  .contacts, .sites { font-size: 9.5pt; color: #444; margin: 0 0 2px 0; }
+  .location { font-size: 9.5pt; color: #555; font-style: italic; margin: 0 0 14px 0; }
+  h2 { font-size: 12.5pt; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1.5px solid #333; padding-bottom: 3px; margin: 18px 0 8px 0; }
+  p.summary { margin: 0 0 4px 0; }
+  .skills p { margin: 4px 0; }
+  .skills .cat { font-weight: 700; }
+  .job-title { font-weight: 700; font-size: 11.5pt; }
+  .job-dates { float: right; font-size: 10pt; color: #444; }
+  .job-context { font-style: italic; color: #444; font-size: 10.5pt; margin: 2px 0 4px 0; }
+  .proj { font-weight: 700; margin: 8px 0 3px 0; }
+  ul { margin: 2px 0 6px 0; padding-left: 18px; }
+  li { margin: 1.5px 0; }
+  .edu p { margin: 3px 0; }
+  .additional { font-size: 10.5pt; color: #444; }
+  .cvnav { font-size: 9.5pt; color: #777; margin: 0 0 12px 0; }
+  .cvnav a { color: #2563eb; text-decoration: none; }
+  .cvnav a:hover { text-decoration: underline; }
+  @media print { .page { padding: 0; max-width: 100%; } .cvnav { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="cvnav"><a href="index.html">← Portfolio</a> · <a href="../ru/CV_Sozonov_System_Analyst_RU.html" hreflang="ru">RU</a></div>
+
+<h1>SERGEY SOZONOV</h1>
+<p class="subtitle">System Analyst&nbsp;&nbsp;|&nbsp;&nbsp;FinTech · Integrations · API Design</p>
+<p class="location">Moscow, Russia (GMT+3) · open to remote and relocation</p>
+<p class="contacts">Phone: +7 912 877-40-63 | E-mail: seflash112@gmail.com | Telegram: @sozonov_serg</p>
+<p class="sites">GitHub: github.com/SeFlash | LinkedIn: https://www.linkedin.com/in/sergey-sozonov/</p>
+
+<h2>Personal Statement</h2>
+<p class="summary">5+ years of commercial IT experience: testing (1+ year), system analysis (4+ years); the last 1.5 years — system analysis in FinTech. Currently design event-driven integrations for a SaaS credit origination platform serving banks and lending companies: authored 11 AsyncAPI contracts for a Kafka-based core banking integration and built a unified error-handling model (idempotency, outbox, DLQ). Own the full product lifecycle — from business analysis and requirement specification to API and data-model design, testing, and production support.</p>
+
+<h2>Skills</h2>
+<div class="skills">
+<p><span class="cat">Integration &amp; API:</span> REST API (OpenAPI/Swagger), event-driven architecture, Apache Kafka, AsyncAPI 3.0, JSON Schema, webhooks, idempotency &amp; error-handling design, gRPC (familiar)</p>
+<p><span class="cat">Data:</span> SQL (MySQL, PostgreSQL, MS SQL), data modeling, ERD, query optimization, DBeaver</p>
+<p><span class="cat">Modeling &amp; Documentation:</span> UML (Sequence, Use Case, Activity), BPMN (AS-IS/TO-BE), status models, PlantUML, Mermaid, Markdown, Confluence</p>
+<p><span class="cat">Process &amp; Tools:</span> Jira, Scrum/Kanban, UAT, Postman, Python (contract validation), GenAI/AI agents for spec drafting</p>
+<p><span class="cat">Languages:</span> Russian — native · English — B1</p>
+</div>
+
+<h2>Experience</h2>
+
+<div class="job">
+<p><span class="job-title">System Analyst — Brainysoft (SaaS lending platform, FinTech)</span><span class="job-dates">Sep 2025 – Present</span></p>
+<p class="job-context">SaaS credit origination platform for banks and microfinance companies (Shinhan Finance, Toyota Financial Services, Realist Bank, and others). Scrum/Kanban.</p>
+<p class="proj">Core banking integration (BPM orchestrator ↔ core banking system, Kafka):</p>
+<ul>
+<li>Designed 11 integration contracts (AsyncAPI 3.0, JSON Schema) for event-driven exchange between the BPM orchestrator, adapter service, and the bank's core banking system</li>
+<li>Built a unified error-handling model for 11 operations: error code catalogs, idempotency rules, transactional outbox, DLQ strategy, ambiguous and late response handling</li>
+<li>Applied contract-first: cross-system field mappings, validation and transformation rules, contract versioning, CHANGELOG, 150+ parameter registry</li>
+<li>Automated validation of contract examples before hand-off to development (Python)</li>
+<li>Ran Kafka integration testing in the bank's contour and on dev stands (Redpanda, Offset Explorer); maintained a partner-doc discrepancy registry (P0/P1/P2) with resolution backlog</li>
+</ul>
+<p class="proj">Debt collection CRM integration:</p>
+<ul>
+<li>Authored the full integration specification (13 sections): Kafka → REST API, async request-reply (HTTP 202 + batch_id, per-item statuses via webhook)</li>
+<li>Specified 5 Kafka event types with parameters, partition keys, headers; idempotency on external business keys; error code catalog</li>
+<li>Mapped 80+ fields onto 15+ REST endpoints; designed the ER model and status-control APIs</li>
+</ul>
+<p class="proj">Reporting for the borrower portal (analytical dashboard):</p>
+<ul>
+<li>Reverse-engineered and documented 16+ REST endpoints of the analytics microservice (realtime/retro slices, pagination, multi-tenancy)</li>
+<li>Designed async report generation with TTL, anti-duplicates, throttling, per-tenant quotas (adaptive polling)</li>
+</ul>
+<p class="proj">Additional:</p>
+<ul>
+<li>Optimized a report SQL query — 10x faster report generation on active loans and off-balance amounts</li>
+<li>Authored an integration spec for an external enforcement-registry (FSSP) checks service (REST API)</li>
+<li>Cut specification drafting time 5x by adopting GenAI/AI-agent tooling</li>
+</ul>
+</div>
+
+<div class="job">
+<p><span class="job-title">System Analyst — SO UES (national power grid operator)</span><span class="job-dates">Jul 2013 – Apr 2016</span></p>
+<ul>
+<li>Participated in implementation of 2 new and modernization of 3 enterprise information systems — delivered with zero critical failures through end-to-end requirement analysis and acceptance testing</li>
+<li>Set up data exchange with external entities (XML, CSV) and telemetry flow control; optimized SQL for grid-critical parameter calculations</li>
+<li>Received a letter of appreciation for contribution to branch operations</li>
+</ul>
+</div>
+
+<h2>Education</h2>
+<div class="edu">
+<p>MSc in Software Engineering — Kalashnikov Izhevsk State Technical University, 2013</p>
+<p>Professional retraining: System Analyst (2025) · Project Manager (2026)</p>
+</div>
+
+<h2>Additional</h2>
+<p class="additional">2016–2025 — Entrepreneurship outside IT (coaching, sales, direct client communication, negotiation); returned to IT in 2025 with focused retraining</p>
+
+</div>
+</body>
+</html>
