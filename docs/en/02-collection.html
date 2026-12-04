@@ -30,6 +30,7 @@
     <p>The platform must transfer overdue debt to an <b>external collections CRM</b>: contracts (cases), payments, status changes. The counterparty accepts REST only; internal events use Kafka.</p>
     <h2>Task</h2>
     <p>Design an event-driven "platform core → external CRM" integration: the full cycle — triggers, contracts, transport, error handling, idempotency, monitoring.</p>
+    <blockquote class="pquote">Artifact: <a href="02-collection-tz.html">the full integration spec — an anonymized case in 22 sections</a> (purpose, NFRs, architecture, field mappings, the error model, acceptance criteria).</blockquote>
     <h2>Solution: Kafka → adapter → REST, with async confirmation</h2>
     <p>Instead of a plain "Kafka consumer writes to the CRM" — a dedicated <b>adapter service</b> that filters events by business conditions, enriches data via callbacks to the core (REST), transforms formats, batches and sends.</p>
     <p><b>8 handled event types</b> (the core's outbound topic contract):</p>
