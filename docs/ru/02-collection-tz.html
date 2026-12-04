@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ТЗ · Интеграция «Платформа цифрового кредитования ↔ CRM» — Сергей Созонов</title>
+<meta name="description" content="Обезличенный пример полного ТЗ интеграции: 22 раздела — цель, НФТ, архитектура, идемпотентность, маппинг 80+ полей, модель ошибок, БД сервиса, критерии приёмки.">
+<meta property="og:title" content="Сергей Созонов — системный аналитик · финтех">
+<meta property="og:description" content="Событийные интеграции · REST API · Kafka · AsyncAPI · модели данных · комплаенс">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/02-collection-tz.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/02-collection-tz.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← Все проекты</a>
+      <nav class="lang" aria-label="Язык / Language"><b>RU</b><a href="../en/02-collection-tz.html" hreflang="en">EN</a></nav>
+    </div>
+    <p class="eyebrow">Портфолио · системный аналитик</p>
+    <h1>ТЗ. Интеграция «Платформа цифрового кредитования ↔ CRM»</h1>
+    <blockquote class="pquote">Обезличенный кейс для портфолио. Документ воспроизводит структуру и подход реального коммерческого ТЗ: формулировки, паттерны и инженерные решения — авторские; названия систем, схемы данных, объёмы и даты — изменены. NDA соблюдён. Карточка проекта: <a href="02-collection.html">Проект 2. Событийная интеграция с коллекторской CRM</a></blockquote>
+  </header>
+  <article class="pbody">
+    <h2>1. Цель</h2>
+    <p>Реализовать событийно-ориентированную интеграцию платформы цифрового кредитования (далее — <b>Платформа</b>) с внешней CRM (далее — <b>CRM-B</b>) для автоматической передачи данных о контрактах (кейсах) и платежах через REST API — без ручного переноса данных операторами.</p>
+    <h2>2. Термины и сокращения</h2>
+    <table class="tbl">
+      <tr><th>Термин</th><th>Описание</th></tr>
+      <tr><td>Платформа</td><td>Ядро цифрового кредитования: скоринг, выдача, расчёт платежей и балансов</td></tr>
+      <tr><td>CRM-B</td><td>Внешняя CRM-система получателя</td></tr>
+      <tr><td>Core API</td><td>REST API ядра Платформы для обогащения событий полными данными</td></tr>
+      <tr><td>Кейс</td><td>Запись о контракте в формате CRM-B; единица передачи</td></tr>
+      <tr><td>Батч</td><td>Порция данных, передаваемая одним HTTP-запросом; ключ — <code>batch_id</code> (UUID). В текущей реализации — ровно одна сущность (кейс или платёж)</td></tr>
+      <tr><td>Вебхук</td><td>Обратный вызов CRM-B с финальными результатами обработки</td></tr>
+      <tr><td>ДДС</td><td>Движение денежных средств — платёж по контракту</td></tr>
+      <tr><td>ПСК</td><td>Полная стоимость кредита</td></tr>
+      <tr><td>Цессия</td><td>Уступка права требования по договору третьему лицу</td></tr>
+      <tr><td>Идемпотентность</td><td>Повторная отправка совпадающих данных не создаёт дубликат</td></tr>
+      <tr><td>At-least-once</td><td>Событие доставляется минимум один раз; повторы возможны и безопасны</td></tr>
+      <tr><td>DLQ</td><td>Dead Letter Queue — очередь сообщений, исключённых из автоповтора</td></tr>
+      <tr><td>ПДн</td><td>Персональные данные (152-ФЗ)</td></tr>
+      <tr><td>SLA</td><td>Service Level Agreement — целевой уровень качества (сроки доставки и реакции)</td></tr>
+    </table>
+    <h2>3. Границы системы и роли</h2>
+    <p><b>В область решения входит:</b></p>
+    <ul>
+      <li><b>Сервис-адаптер</b> (далее — Сервис): консьюмер событий Kafka, трансформация и маппинг, отправка батчей в CRM-B, приём вебхуков, хранение и контроль статусов доставки;</li>
+      <li>контракты Сервиса: исходящие REST-методы, приём входящих вебхуков CRM-B, служебные статусные методы;</li>
+      <li>модель данных Сервиса (раздел 18).</li>
+    </ul>
+    <p><b>Вне области решения:</b></p>
+    <ul>
+      <li>доработки ядра Платформы, публикация новых типов событий;</li>
+      <li>доработки CRM-B (внешняя система);</li>
+      <li>клиентские интерфейсы и отчётность.</li>
+    </ul>
+    <table class="tbl">
+      <tr><th>Зона ответственности</th><th>Владелец</th></tr>
+      <tr><td>Публикация событий, корректность данных источников</td><td>команда Платформы</td></tr>
+      <tr><td>Доставка, трансформация, идемпотентность, статусы, мониторинг</td><td>команда Сервиса</td></tr>
+      <tr><td>Приём батчей, валидация, финализация, вебхуки</td><td>вендор CRM-B</td></tr>
+    </table>
+    <h2>4. Передаваемые данные</h2>
+    <p>Интеграция передаёт в CRM-B сущности двух типов:</p>
+    <ul>
+      <li><b>Кейсы (контракты)</b> — идентификаторы, данные заёмщика и контакты, параметры кредита, финансовые параметры, данные цессии;</li>
+      <li><b>Платежи</b> — данные о ДДС по переданным контрактам: суммы, распределение по компонентам, остатки после платежа.</li>
+    </ul>
+    <h2>5. Тип интеграции</h2>
+    <table class="tbl">
+      <tr><th>Параметр</th><th>Значение</th></tr>
+      <tr><td>Источник событий</td><td>Apache Kafka (внутренние топики Платформы)</td></tr>
+      <tr><td>Протокол обмена с CRM-B</td><td>REST API (HTTPS)</td></tr>
+      <tr><td>Формат данных</td><td>JSON</td></tr>
+      <tr><td>Аутентификация</td><td>API Key / Bearer Token</td></tr>
+      <tr><td>Модель обработки</td><td>Асинхронная: HTTP 202 + вебхук с финальными per-item статусами</td></tr>
+      <tr><td>Инициатор обмена</td><td>Сервис (по факту события)</td></tr>
+    </table>
+    <h2>6. Нефункциональные требования</h2>
+    <table class="tbl">
+      <tr><th>Параметр</th><th>Требование</th></tr>
+      <tr><td>Объём</td><td>до 3 000 кейсов и 50 000 платежей в сутки (пиковые периоды)</td></tr>
+      <tr><td>Размер батча</td><td>1 сущность = 1 батч (обоснование — раздел 12)</td></tr>
+      <tr><td>Латентность</td><td>p95 от события Kafka до финального статуса ≤ 15 мин (штатная доступность CRM-B)</td></tr>
+      <tr><td>Нагрузка на CRM-B</td><td>≤ 10 RPS (лимит согласован с вендором)</td></tr>
+      <tr><td>Доступность Сервиса</td><td>99,5 % (08:00–22:00 МСК)</td></tr>
+      <tr><td>Потеря событий</td><td>не допускается: at-least-once + идемпотентность</td></tr>
+      <tr><td>Хранение журналов</td><td>180 дней</td></tr>
+      <tr><td>Аварийное восстановление</td><td>RPO = 0 (офсет Kafka + статусы в БД), RTO ≤ 1 ч</td></tr>
+    </table>
+    <h2>7. Архитектура интеграции</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+flowchart LR
+    subgraph P["Платформа цифрового кредитования"]
+        K[("Kafka: топики событий")]
+        A["Core API (обогащение)"]
+    end
+    subgraph S["Сервис-адаптер (ACL)"]
+        C["Консьюмер событий"] --> T["Трансформация и маппинг"]
+        T --> O["Очередь отправки"]
+        O --> B["Отправитель батчей"]
+        H["Приёмник вебхуков"]
+        D[("БД статусов")]
+    end
+    T -->|"GET /contracts, /payments"| A
+    B -->|"POST /api/v1/cases (202)"| R["CRM-B"]
+    B -->|"POST /api/v1/payments (202)"| R
+    R -->|"вебхук: per-item статусы"| H
+    C --> D
+    B --> D
+    H --> D
+    </pre></div>
+    <p>Сервис выполняет роль <b>Anti-Corruption Layer</b>: модели данных Платформы и CRM-B изолированы друг от друга, все правила трансформации локализованы в Сервисе и версионируются вместе с контрактом.</p>
+    <h2>8. Асинхронная обработка. Принцип работы</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant K as Kafka
+    participant S as Сервис-адаптер
+    participant P as Core API Платформы
+    participant C as CRM-B
+
+    K->>S: событие (CONTRACT_STATUS_CHANGED)
+    S->>P: GET /api/v1/contracts/{id} — обогащение (80+ полей)
+    P-->>S: данные контракта
+    S->>S: трансформация в формат CRM-B, статус pending
+    S->>C: POST /api/v1/cases {batch_id, cases[1]}
+    C-->>S: 202 Accepted (batch_id, item: queued)
+    Note over S,C: 202 — не успех: данные лишь приняты в очередь CRM-B
+    C->>S: POST вебхук (finished, per-item: created / error)
+    S->>S: фиксация финального статуса
+    alt вебхук не пришёл за SLA (30 мин)
+        S->>C: GET статуса батча — резервный опрос
+    end
+    </pre></div>
+    <h3>8.1. HTTP-запрос</h3>
+    <p>Отправка JSON с обязательными <code>batch_id</code>, <code>callback_url</code> и массивом <code>cases</code> / <code>payments</code>. Запрос ставит данные в очередь на обработку.</p>
+    <pre class="code">POST /api/v1/cases
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "callback_url": "https://svc-int.example.com/api/v1/webhooks/crm-b/cases",
+  "cases": [ { "external_case_id": "CT-0000889577" } ]
+}</pre>
+    <p>*(поля элемента кейса — раздел 14)*</p>
+    <h3>8.2. HTTP-ответ</h3>
+    <p>При успешной приёмке сервер возвращает <code>202 Accepted</code> с идентификатором батча и первичными статусами элементов — <b>не финальным результатом</b>.</p>
+    <pre class="code">{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "status": "queued",
+  "items": [ { "external_case_id": "CT-0000889577", "status": "queued" } ]
+}</pre>
+    <h3>8.3. Обработка</h3>
+    <p>Выполняется в фоне: CRM-B сохраняет данные в промежуточный слой, выполняет финализацию и создание сущности. Финальный статус каждого элемента возвращается только вебхуком.</p>
+    <h3>8.4. Вебхук</h3>
+    <p><code>POST</code> на <code>callback_url</code>: статус батча (<code>finished</code>) и массив per-item результатов.</p>
+    <pre class="code">{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "status": "finished",
+  "items": [
+    { "external_case_id": "CT-0000889577", "status": "created", "crm_case_id": 1042253 }
+  ]
+}</pre>
+    <p>При ошибках элемента: <code>status: "error"</code>, <code>result_code</code>, <code>validation_errors</code> (раздел 16).</p>
+    <h2>9. Идемпотентность</h2>
+    <p><b>9.1. Кейсы.</b> Уникальный идентификатор — <code>external_case_id</code> (идентификатор контракта Платформы):</p>
+    <ul>
+      <li>кейс уже загружен и <b>полностью совпадает</b> по ключевым параметрам → идемпотентный повтор: итог «успех», дубль не создаётся;</li>
+      <li>кейс загружен, параметры <b>отличаются</b> → конфликт: фиксируется как потенциальная ошибка отправителя, дубль отклоняется.</li>
+    </ul>
+    <p><b>9.2. Платежи.</b> Уникальный идентификатор — <code>external_payment_id</code> (ID ДДС из события Kafka). Ключевые параметры сверки: <code>external_contract_id</code>, дата операции, сумма, распределение по компонентам.</p>
+    <h2>10. Порядок и семантика доставки событий</h2>
+    <ul>
+      <li>Семантика — <b>at-least-once</b>: повторы доставки возможны (ребалансировка консюмер-группы, ретраи) и безопасны благодаря разделу 9.</li>
+      <li>Порядок событий <b>не гарантируется</b>. Платёж, пришедший раньше соответствующего кейса, фиксируется в Сервисе в статусе <code>waiting_for_case</code> и отправляется автоматически после успешной загрузки кейса.</li>
+      <li>События отката (баланса, платежа) обрабатываются как отдельные операции перезаписи, а не как дубли (раздел 12).</li>
+    </ul>
+    <h2>11. Ретраи и отказоустойчивость</h2>
+    <table class="tbl">
+      <tr><th>Ситуация</th><th>Поведение</th></tr>
+      <tr><td>HTTP 5xx, сетевой таймаут &gt; 30 с</td><td>ретрай с backoff 1 → 4 → 16 → 64 мин (5 попыток, окно автоповтора ~85 мин); повтор идемпотентен по <code>batch_id</code></td></tr>
+      <tr><td>HTTP 429</td><td>пауза 60 с, возобновление очереди</td></tr>
+      <tr><td>HTTP 4xx (кроме 429)</td><td>без ретрая: бизнес-ошибка → ручной контур</td></tr>
+      <tr><td>Исчерпаны попытки</td><td>статус <code>error_dead</code> + алерт + очередь ручного разбора</td></tr>
+      <tr><td>Вебхук не пришёл за SLA 30 мин</td><td>резервный опрос статуса батча (разделы 8.4, 17.3)</td></tr>
+      <tr><td>Критический сбой Сервиса</td><td>восстановление по БД статусов и офсету Kafka (RPO = 0)</td></tr>
+    </table>
+    <p>Сообщения, исключённые из автоповтора, попадают в <b>DLQ</b> с полным контекстом (исходное событие, батч, код ошибки, timestamp). SLA разбора DLQ — 4 рабочих часа.</p>
+    <h2>12. Типы событий (Kafka)</h2>
+    <table class="tbl">
+      <tr><th>Событие</th><th>Условие обработки</th></tr>
+      <tr><td>STATUS_CHANGED</td><td>изменение статуса IN («Просроченный», «Реструктурированный просроченный»)</td></tr>
+      <tr><td>CLOSE</td><td>статус закрытия = «Закрыт по цессии»</td></tr>
+      <tr><td>T_PROLONGATION</td><td>пролонгация контракта</td></tr>
+      <tr><td>CNEW_SCHEDULE</td><td>новый график платежей (кредитные каникулы и др.)</td></tr>
+      <tr><td>SAVE</td><td>платёж (ДДС)</td></tr>
+      <tr><td>BALANCE_CHANGED</td><td>snapshot баланса</td></tr>
+      <tr><td>BALANCE_CHANGE_ROLLBACK</td><td>откат изменения баланса</td></tr>
+      <tr><td>REPAYMENT_ROLLBACK</td><td>откат платежа</td></tr>
+    </table>
+    <p><b>Примечания.</b></p>
+    <ul>
+      <li>События обрабатываются в реальном времени по мере получения из Kafka.</li>
+      <li><b>Один батч = одна сущность</b> (кейс или платёж): осознанный trade-off — granular per-item статусы и простая диагностика вместо throughput; лимит размера массива у CRM-B отсутствует.</li>
+      <li>Событие несёт только идентификаторы; полные данные добираются через Core API (раздел 13).</li>
+    </ul>
+    <h2>13. API Платформы для получения данных</h2>
+    <table class="tbl">
+      <tr><th>Метод Core API</th><th>Назначение</th></tr>
+      <tr><td>GET /api/v1/contracts/{id}</td><td>полный срез контракта (источник 80+ полей маппинга)</td></tr>
+      <tr><td>GET /api/v1/contracts/{id}/schedule</td><td>график платежей</td></tr>
+      <tr><td>GET /api/v1/clients/{id}</td><td>данные заёмщика и контакты</td></tr>
+      <tr><td>GET /api/v1/fundtransactions/{id}</td><td>платёж (ДДС) с распределением</td></tr>
+      <tr><td>GET /api/v1/contracts/{id}/balances</td><td>текущие остатки задолженности</td></tr>
+    </table>
+    <p><b>Правила формата:</b> числовые поля — JSON-числа (без кавычек), разделитель дробной части — точка; даты — ISO 8601 (UTC); строковые идентификаторы — не более 50 символов.</p>
+    <h2>14. Маппинг полей кейса</h2>
+    <h3>14.1. Тело запроса (фрагмент; полный маппинг — 80+ полей)</h3>
+    <table class="tbl">
+      <tr><th>Поле CRM-B</th><th>Источник (Платформа)</th><th>Тип</th><th>Обяз.</th><th>Примечание</th></tr>
+      <tr><td>external_case_id</td><td>contracts.id</td><td>string(50)</td><td>да</td><td>ключ идемпотентности</td></tr>
+      <tr><td>case_number</td><td>contracts.number</td><td>string(50)</td><td>да</td><td>номер договора</td></tr>
+      <tr><td>status</td><td>contracts.status</td><td>enum</td><td>да</td><td>словарь статусов — 14.7</td></tr>
+      <tr><td>created_at</td><td>contracts.created_at</td><td>ISO 8601</td><td>да</td><td></td></tr>
+      <tr><td>debtor.last_name</td><td>clients.last_name</td><td>string(100)</td><td>да</td><td></td></tr>
+      <tr><td>debtor.first_name</td><td>clients.first_name</td><td>string(100)</td><td>да</td><td></td></tr>
+      <tr><td>debtor.birth_date</td><td>clients.birth_date</td><td>date</td><td>да</td><td></td></tr>
+      <tr><td>contacts[].phone</td><td>clients.phones</td><td>string E.164</td><td>да</td><td><code>^\+7\d{10}$</code></td></tr>
+      <tr><td>contacts[].email</td><td>clients.emails</td><td>string</td><td>нет</td><td>RFC 5322</td></tr>
+      <tr><td>finance.amount</td><td>contracts.principal</td><td>number</td><td>да</td><td></td></tr>
+      <tr><td>finance.interest_rate</td><td>contracts.rate</td><td>number</td><td>да</td><td></td></tr>
+      <tr><td>finance.issue_date</td><td>contracts.issue_date</td><td>date</td><td>да</td><td></td></tr>
+      <tr><td>finance.term_months</td><td>contracts.term</td><td>int</td><td>да</td><td></td></tr>
+      <tr><td>cession</td><td>cessions</td><td>object / null</td><td>нет</td><td>см. 14.3</td></tr>
+      <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td></tr>
+    </table>
+    <h3>14.2. Идентификаторы</h3>
+    <p><code>external_case_id</code> — глобальный ключ кейса на стороне отправителя. <code>crm_case_id</code> присваивается CRM-B и приходит только в вебхуке (в запросе не передаётся).</p>
+    <h3>14.3. Данные цессии</h3>
+    <ul>
+      <li>если <code>cessions.cession_id</code> не null → блок: наименование цессионария, ИНН (10 цифр), дата договора цессии, номер договора;</li>
+      <li>если цессии нет → <code>"cession": null</code>.</li>
+    </ul>
+    <h3>14.4. Данные заёмщика</h3>
+    <p>ФИО, дата рождения, ИНН (при наличии). ПДн передаются только по HTTPS и маскируются в логах Сервиса (раздел 20).</p>
+    <h3>14.5. Контакты</h3>
+    <p>Массив контактов. Телефон — E.164, регулярная валидация <code>^\+7\d{10}$</code> (ужесточена по результатам инцидента — Приложение A). Email — проверка по RFC 5322.</p>
+    <h3>14.6. Финансовые параметры</h3>
+    <p>Сумма договора, процентная ставка, ПСК, дата выдачи, срок, текущий статус, остаток основного долга, просроченная задолженность — snapshot из балансов на дату события.</p>
+    <h3>14.7. Словарь статусов (фрагмент)</h3>
+    <table class="tbl">
+      <tr><th>Статус Платформы</th><th>Значение enum CRM-B</th></tr>
+      <tr><td>Просроченный</td><td>delinquent</td></tr>
+      <tr><td>Реструктурированный просроченный</td><td>restructured_delinquent</td></tr>
+      <tr><td>Закрыт по цессии</td><td>closed_by_cession</td></tr>
+    </table>
+    <h2>15. Маппинг полей платежа</h2>
+    <h3>15.1. Тело запроса (фрагмент)</h3>
+    <table class="tbl">
+      <tr><th>Поле CRM-B</th><th>Источник (Платформа)</th><th>Тип</th><th>Обяз.</th><th>Примечание</th></tr>
+      <tr><td>external_payment_id</td><td>fundtransactions.id (ID ДДС)</td><td>string(50)</td><td>да</td><td>ключ идемпотентности</td></tr>
+      <tr><td>external_contract_id</td><td>contracts.id</td><td>string(50)</td><td>да</td><td>кейс должен существовать в CRM-B; иначе — <code>waiting_for_case</code> (раздел 10)</td></tr>
+      <tr><td>payment_date</td><td>fundtransactions.date</td><td>ISO 8601</td><td>да</td><td>UTC</td></tr>
+      <tr><td>amount</td><td>fundtransactions.amount</td><td>number</td><td>да</td><td></td></tr>
+      <tr><td>components[]</td><td>распределение ДДС</td><td>array</td><td>да</td><td>см. 15.4</td></tr>
+      <tr><td>balances_after</td><td>balances (snapshot)</td><td>object</td><td>да</td><td>см. 15.5</td></tr>
+    </table>
+    <h3>15.2. Идентификаторы</h3>
+    <p><code>external_payment_id</code> = ID ДДС из события Kafka; используется для запроса данных через Core API и сверки идемпотентности.</p>
+    <h3>15.3. Дата и сумма</h3>
+    <p>Дата — ISO 8601 (UTC); сумма — JSON-число, разделитель дробной части — точка.</p>
+    <h3>15.4. Распределение платежа</h3>
+    <p>Массив компонентов <code>{ amount_type, amount }</code>; <code>amount_type</code>: <code>principal</code> (тело) / <code>interest</code> (проценты) / <code>penalty</code> (неустойка) / <code>fee</code> (комиссия).</p>
+    <p>Метод распределения — со стороны Платформы (справочник типов ДДС → enum CRM-B); Сервис распределение не пересчитывает и не валидирует арифметически.</p>
+    <h3>15.5. Остатки после платежа</h3>
+    <p>Snapshot на дату платежа: остаток основного долга, начисленные проценты, неустойка, просроченная задолженность. Используется CRM-B для контроля консистентности; расхождение с ранее загруженным состоянием — код <code>payment_conflict</code> (раздел 16).</p>
+    <h2>16. Ошибки валидации</h2>
+    <p>Валидация двухконтурная:</p>
+    <ol>
+      <li><b>Синхронно</b> — HTTP 422 при грубых ошибках формата запроса (отсутствие обязательного поля, неверный тип, пустой массив). Тело: <code>{ code, message, errors[] }</code> — по одной записи на ошибку, единообразно с <code>validation_errors</code> вебхука.</li>
+      <li><b>Асинхронно</b> — детальная валидация отдельных элементов (кейсов/платежей) выполняется в CRM-B; результат по каждому элементу возвращается в вебхуке с <code>result_code</code> и <code>validation_errors</code> по полям.</li>
+    </ol>
+    <p>Формат ошибки элемента (единый для кейсов и платежей):</p>
+    <pre class="code">{
+  "external_case_id": "CT-0000889577",
+  "status": "error",
+  "result_code": "validation_error",
+  "validation_errors": {
+    "contacts[0].phone": ["формат не соответствует E.164"]
+  }
+}</pre>
+    <p>Каталог кодов результатов:</p>
+    <table class="tbl">
+      <tr><th>Код</th><th>Ситуация</th><th>Маршрут</th></tr>
+      <tr><td>validation_error</td><td>ошибки полей элемента</td><td>ручной контур: исправление данных</td></tr>
+      <tr><td>case_already_exists</td><td>идентичный кейс уже загружен</td><td>идемпотентный повтор → успех</td></tr>
+      <tr><td>payment_conflict</td><td>платёж с таким ID уже существует, параметры (включая остатки) расходятся</td><td>ручной разбор: потенциальная ошибка отправителя</td></tr>
+      <tr><td>case_not_found</td><td>платёж ссылается на незагруженный кейс</td><td><code>waiting_for_case</code> → авто-обработка</td></tr>
+      <tr><td>business_error</td><td>некорректное состояние справочников</td><td>ручной контур</td></tr>
+      <tr><td>internal_error</td><td>внутренняя ошибка обработки элемента</td><td>ретрай → ручной контур</td></tr>
+    </table>
+    <h2>17. Методы API Сервиса</h2>
+    <h3>17.1. Реестр методов</h3>
+    <table class="tbl">
+      <tr><th>Метод</th><th>Путь</th><th>Назначение</th></tr>
+      <tr><td>POST</td><td>/api/v1/cases</td><td>отправка батча кейсов в CRM-B</td></tr>
+      <tr><td>POST</td><td>/api/v1/payments</td><td>отправка батча платежей</td></tr>
+      <tr><td>POST</td><td>/api/v1/webhooks/crm-b/cases</td><td>входящий вебхук: результаты кейсов</td></tr>
+      <tr><td>POST</td><td>/api/v1/webhooks/crm-b/payments</td><td>входящий вебхук: результаты платежей</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/cases/{external_case_id}</td><td>статус загрузки кейса</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/payments/{external_payment_id}</td><td>статус загрузки платежа</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/batches/{batch_id}</td><td>статус загрузки батча</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/version</td><td>версия Сервиса</td></tr>
+    </table>
+    <h3>17.2. Спецификация — contract-first (OpenAPI, фрагмент)</h3>
+    <pre class="code">paths:
+  /api/v1/service/batches/{batch_id}:
+    get:
+      summary: Статус загрузки батча
+      parameters:
+        - name: batch_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Батч найден — статус и элементы
+        "404":
+          description: Батч не передавался в CRM-B</pre>
+    <p>Полная спецификация ведётся в <code>openapi.yaml</code> и поставляется вместе с ТЗ (здесь — фрагмент).</p>
+    <h3>17.3. Логика статусных методов</h3>
+    <ol>
+      <li>Поиск записи в БД Сервиса по ключу (<code>external_case_id</code> / <code>external_payment_id</code> / <code>batch_id</code>).</li>
+      <li>Найдено → статус передачи и связанные сущности: для кейса — все отправленные платежи этого контракта, для батча — все элементы с их статусами.</li>
+      <li>Не найдено → 404: сущность не передавалась в CRM-B.</li>
+    </ol>
+    <p><b>Данные кейсов и платежей в БД Сервиса не хранятся</b> (гигиена ПДн): только идентификаторы, батчи и статусы; полные данные при необходимости добираются повторным вызовом Core API.</p>
+    <h2>18. Структура базы данных Сервиса</h2>
+    <p>Структура описывается как ER-диаграмма (сущности, атрибуты, связи)</p>
+    <p>Связи: батч → кейсы (1:N), батч → платежи (1:N), кейс → платежи (1:N). В таблицах — только идентификаторы, статусы и ошибки валидации; данные сущностей не дублируются.</p>
+    <h2>19. Мониторинг и логирование</h2>
+    <table class="tbl">
+      <tr><th>Группа</th><th>Метрики</th></tr>
+      <tr><td>Консьюмер</td><td>lag топиков, скорость обработки по типам событий</td></tr>
+      <tr><td>Доставка</td><td>p95 «событие → финальный статус», доля 2xx/5xx, ретраи, глубина очереди отправки</td></tr>
+      <tr><td>Вебхуки</td><td>доля потерянных (сработал резервный опрос), latency обратных вызовов</td></tr>
+      <tr><td>Ошибки</td><td>счётчики по кодам, <code>error_dead</code> &gt; 0, глубина DLQ</td></tr>
+    </table>
+    <p>Логи: каждая запись содержит <code>batch_id</code> и <code>external_*_id</code> — сквозная корреляция следа от события Kafka до финального статуса. Алерты: <code>error_dead</code>, lag &gt; 10 000, доля 5xx &gt; 5 % за 10 мин, вебхук не пришёл за SLA.</p>
+    <h2>20. Безопасность и ПДн</h2>
+    <ul>
+      <li>API-ключ CRM-B — только из хранилища секретов; запрещён во входных параметрах, логах, job-результатах и отчётах.</li>
+      <li>ПДн заёмщиков: передача по HTTPS; белый список полей; маскирование в логах; ретеншн журналов 180 дней; соответствие 152-ФЗ.</li>
+      <li>Вебхуки: проверка подписи вендора (header <code>X-Signature</code>) + белый список IP; при непройденной проверке — 401.</li>
+      <li>Статусные методы Сервиса — авторизация service-to-service токеном.</li>
+    </ul>
+    <h2>21. Критерии приёмки</h2>
+    <ol>
+      <li>Повторная отправка идентичного батча не создаёт дублей в CRM-B; фиксируется идемпотентный повтор как успех.</li>
+      <li>Недоступность CRM-B в течение 1 часа не приводит к потере событий: батчи доставлены после восстановления, статусы консистентны.</li>
+      <li>По каждому батчу доступен финальный статус каждого элемента (статусные методы раздела 17).</li>
+      <li>Платёж, пришедший раньше кейса, автоматически обрабатывается после загрузки кейса (<code>waiting_for_case</code>).</li>
+      <li>Потерянный вебхук восстанавливается резервным опросом в пределах SLA 30 мин.</li>
+      <li>Доля событий, обработанных без ручного вмешательства (кроме валидационных ошибок источника), ≥ 99 % за неделю.</li>
+      <li>Дашборд мониторинга покрывает метрики раздела 19; алерты настроены и проверены на тестовом прогоне.</li>
+    </ol>
+    <h2>22. Ограничения, допущения, открытые вопросы</h2>
+    <p><b>Ограничения:</b> режим «1 сущность = 1 батч» зафиксирован как стандарт обмена; ретраи не возобновляются после <code>error_dead</code> без ручного решения.</p>
+    <p><b>Допущения:</b> объёмы раздела 6 — оценка по историческим пикам, уточняется после первого месяца эксплуатации.</p>
+    <p><b>Открытые вопросы:</b></p>
+    <ol>
+      <li>Формат подписи вебхука — финализируется с вендором (текущая версия: статический секрет в header).</li>
+      <li>Повторная отправка кейса после статуса <code>created</code> при изменении данных (обновление или отклонение) — требуется решение продукта.</li>
+      <li>Ретеншн и авто-очистка DLQ — согласование с ИБ.</li>
+    </ol>
+    <h2>Приложение A. История изменений</h2>
+    <table class="tbl">
+      <tr><th>Версия</th><th>Изменение</th></tr>
+      <tr><td>1.0</td><td>Исходная версия: кейсы, платежи, идемпотентность, вебхуки</td></tr>
+      <tr><td>1.1</td><td>Добавлены события отката баланса и платежа</td></tr>
+      <tr><td>1.2</td><td>Ужесточена валидация телефонов (E.164); детализация ошибок по полям</td></tr>
+    </table>
+    <p>*(даты в портфолио-версии опущены)*</p>
+  </article>
+  <footer>© 2026 Сергей Созонов · <a href="./">← Все проекты</a> · <a href="02-collection.html">← Карточка проекта 2</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

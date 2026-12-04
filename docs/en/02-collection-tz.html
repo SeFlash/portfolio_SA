@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec · "Digital Lending Platform ↔ CRM" Integration — Sergey Sozonov</title>
+<meta name="description" content="An anonymized full integration spec example: 22 sections — purpose, NFRs, architecture, idempotency, 80+ field mapping, error model, service DB, acceptance criteria.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/02-collection-tz.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/02-collection-tz.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../ru/02-collection-tz.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Spec (TZ). "Digital Lending Platform ↔ CRM" Integration</h1>
+    <blockquote class="pquote">An anonymized portfolio case. The document reproduces the structure and approach of a real commercial spec: the wording, patterns and engineering solutions are the author's; system names, data schemas, volumes and dates are changed. NDA respected. Project card: <a href="02-collection.html">Project 2. Event-driven integration with a collections CRM</a></blockquote>
+  </header>
+  <article class="pbody">
+    <h2>1. Purpose</h2>
+    <p>Implement an event-driven integration between the digital lending platform (hereinafter — the <b>Platform</b>) and an external CRM (hereinafter — <b>CRM-B</b>) for the automatic transfer of contract (case) and payment data over a REST API — with no manual data re-entry by operators.</p>
+    <h2>2. Terms and abbreviations</h2>
+    <table class="tbl">
+      <tr><th>Term</th><th>Description</th></tr>
+      <tr><td>Platform</td><td>The digital lending core: scoring, disbursement, payment and balance calculations</td></tr>
+      <tr><td>CRM-B</td><td>The external recipient CRM system</td></tr>
+      <tr><td>Core API</td><td>The Platform core's REST API for enriching events with full data</td></tr>
+      <tr><td>Case</td><td>A contract record in the CRM-B format; the unit of transfer</td></tr>
+      <tr><td>Batch</td><td>A portion of data sent in a single HTTP request; the key is <code>batch_id</code> (UUID). In the current implementation — exactly one entity (a case or a payment)</td></tr>
+      <tr><td>Webhook</td><td>A callback from CRM-B with the final processing results</td></tr>
+      <tr><td>Cash flow (DDS)</td><td>A payment on a contract</td></tr>
+      <tr><td>TCC (PSK)</td><td>The total cost of credit</td></tr>
+      <tr><td>Assignment (cession)</td><td>Transfer of claim rights under a contract to a third party</td></tr>
+      <tr><td>Idempotency</td><td>Re-sending identical data does not create a duplicate</td></tr>
+      <tr><td>At-least-once</td><td>An event is delivered at least once; retries are possible and safe</td></tr>
+      <tr><td>DLQ</td><td>Dead Letter Queue — the queue for messages excluded from auto-retry</td></tr>
+      <tr><td>PII</td><td>Personal data (Russian Federal Law 152-FZ)</td></tr>
+      <tr><td>SLA</td><td>Service Level Agreement — the target quality level (delivery and response times)</td></tr>
+    </table>
+    <h2>3. System boundaries and roles</h2>
+    <p><b>In scope:</b></p>
+    <ul>
+      <li>the <b>adapter service</b> (hereinafter — the Service): a Kafka event consumer, transformation and mapping, batch delivery to CRM-B, webhook intake, delivery-status storage and control;</li>
+      <li>the Service's contracts: outbound REST methods, inbound CRM-B webhooks, service status methods;</li>
+      <li>the Service's data model (section 18).</li>
+    </ul>
+    <p><b>Out of scope:</b></p>
+    <ul>
+      <li>changes to the Platform core, publishing new event types;</li>
+      <li>changes to CRM-B (an external system);</li>
+      <li>client interfaces and reporting.</li>
+    </ul>
+    <table class="tbl">
+      <tr><th>Responsibility area</th><th>Owner</th></tr>
+      <tr><td>Event publication, source data correctness</td><td>Platform team</td></tr>
+      <tr><td>Delivery, transformation, idempotency, statuses, monitoring</td><td>Service team</td></tr>
+      <tr><td>Batch intake, validation, finalization, webhooks</td><td>CRM-B vendor</td></tr>
+    </table>
+    <h2>4. Transferred data</h2>
+    <p>The integration transfers two types of entities to CRM-B:</p>
+    <ul>
+      <li><b>Cases (contracts)</b> — identifiers, borrower data and contacts, loan parameters, financial parameters, assignment data;</li>
+      <li><b>Payments</b> — cash-flow data on the transferred contracts: amounts, allocation across components, post-payment balances.</li>
+    </ul>
+    <h2>5. Integration type</h2>
+    <table class="tbl">
+      <tr><th>Parameter</th><th>Value</th></tr>
+      <tr><td>Event source</td><td>Apache Kafka (internal Platform topics)</td></tr>
+      <tr><td>Exchange protocol with CRM-B</td><td>REST API (HTTPS)</td></tr>
+      <tr><td>Data format</td><td>JSON</td></tr>
+      <tr><td>Authentication</td><td>API Key / Bearer Token</td></tr>
+      <tr><td>Processing model</td><td>Asynchronous: HTTP 202 + a webhook with final per-item statuses</td></tr>
+      <tr><td>Exchange initiator</td><td>The Service (on an event)</td></tr>
+    </table>
+    <h2>6. Non-functional requirements</h2>
+    <table class="tbl">
+      <tr><th>Parameter</th><th>Requirement</th></tr>
+      <tr><td>Volume</td><td>up to 3,000 cases and 50,000 payments per day (peak periods)</td></tr>
+      <tr><td>Batch size</td><td>1 entity = 1 batch (justification — section 12)</td></tr>
+      <tr><td>Latency</td><td>p95 from a Kafka event to the final status ≤ 15 min (nominal CRM-B availability)</td></tr>
+      <tr><td>Load on CRM-B</td><td>≤ 10 RPS (the limit agreed with the vendor)</td></tr>
+      <tr><td>Service availability</td><td>99.5% (08:00–22:00 MSK)</td></tr>
+      <tr><td>Event loss</td><td>not allowed: at-least-once + idempotency</td></tr>
+      <tr><td>Log retention</td><td>180 days</td></tr>
+      <tr><td>Disaster recovery</td><td>RPO = 0 (the Kafka offset + statuses in the DB), RTO ≤ 1 h</td></tr>
+    </table>
+    <h2>7. Integration architecture</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+flowchart LR
+    subgraph P["Digital lending platform"]
+        K[("Kafka: event topics")]
+        A["Core API (enrichment)"]
+    end
+    subgraph S["Adapter service (ACL)"]
+        C["Event consumer"] --> T["Transform &amp; map"]
+        T --> O["Outbound queue"]
+        O --> B["Batch sender"]
+        H["Webhook receiver"]
+        D[("Status DB")]
+    end
+    T -->|"GET /contracts, /payments"| A
+    B -->|"POST /api/v1/cases (202)"| R["CRM-B"]
+    B -->|"POST /api/v1/payments (202)"| R
+    R -->|"webhook: per-item statuses"| H
+    C --> D
+    B --> D
+    H --> D
+    </pre></div>
+    <p>The Service acts as an <b>Anti-Corruption Layer</b>: the Platform's and CRM-B's data models are isolated from each other; all transformation rules are localized in the Service and versioned together with the contract.</p>
+    <h2>8. Asynchronous processing. How it works</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant K as Kafka
+    participant S as Adapter service
+    participant P as Platform Core API
+    participant C as CRM-B
+
+    K->>S: event (CONTRACT_STATUS_CHANGED)
+    S->>P: GET /api/v1/contracts/{id} — enrichment (80+ fields)
+    P-->>S: contract data
+    S->>S: transform to the CRM-B format, pending status
+    S->>C: POST /api/v1/cases {batch_id, cases[1]}
+    C-->>S: 202 Accepted (batch_id, item: queued)
+    Note over S,C: 202 is not success: the data is only queued by CRM-B
+    C->>S: POST webhook (finished, per-item: created / error)
+    S->>S: final status recorded
+    alt no webhook within SLA (30 min)
+        S->>C: GET batch status — fallback poll
+    end
+    </pre></div>
+    <h3>8.1. HTTP request</h3>
+    <p>A JSON payload with the mandatory <code>batch_id</code>, <code>callback_url</code> and a <code>cases</code> / <code>payments</code> array. The request puts the data into a processing queue.</p>
+    <pre class="code">POST /api/v1/cases
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "callback_url": "https://svc-int.example.com/api/v1/webhooks/crm-b/cases",
+  "cases": [ { "external_case_id": "CT-0000889577" } ]
+}</pre>
+    <p>*(case item fields — section 14)*</p>
+    <h3>8.2. HTTP response</h3>
+    <p>On successful intake the server returns <code>202 Accepted</code> with the batch identifier and the initial item statuses — <b>not the final result</b>.</p>
+    <pre class="code">{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "status": "queued",
+  "items": [ { "external_case_id": "CT-0000889577", "status": "queued" } ]
+}</pre>
+    <h3>8.3. Processing</h3>
+    <p>Runs in the background: CRM-B stores the data in a staging layer, finalizes it and creates the entity. The final status of each item is returned only via the webhook.</p>
+    <h3>8.4. Webhook</h3>
+    <p>A <code>POST</code> to <code>callback_url</code>: the batch status (<code>finished</code>) and an array of per-item results.</p>
+    <pre class="code">{
+  "batch_id": "7f9c24e4-7d3b-4a6f-9e2c-1b8d5f0a3e12",
+  "status": "finished",
+  "items": [
+    { "external_case_id": "CT-0000889577", "status": "created", "crm_case_id": 1042253 }
+  ]
+}</pre>
+    <p>Item errors: <code>status: "error"</code>, <code>result_code</code>, <code>validation_errors</code> (section 16).</p>
+    <h2>9. Idempotency</h2>
+    <p><b>9.1. Cases.</b> The unique identifier is <code>external_case_id</code> (the Platform's contract identifier):</p>
+    <ul>
+      <li>the case is already loaded and <b>matches exactly</b> on the key parameters → an idempotent repeat: the outcome is "success", no duplicate is created;</li>
+      <li>the case is loaded but the parameters <b>differ</b> → a conflict: recorded as a potential sender error, the duplicate is rejected.</li>
+    </ul>
+    <p><b>9.2. Payments.</b> The unique identifier is <code>external_payment_id</code> (the cash-flow ID from the Kafka event). Key comparison parameters: <code>external_contract_id</code>, the operation date, the amount, the allocation across components.</p>
+    <h2>10. Delivery order and event semantics</h2>
+    <ul>
+      <li>The semantics is <b>at-least-once</b>: delivery retries are possible (consumer-group rebalancing, retries) and safe thanks to section 9.</li>
+      <li>Event order is <b>not guaranteed</b>. A payment that arrives before its case is recorded by the Service in the <code>waiting_for_case</code> status and sent automatically after the case is successfully loaded.</li>
+      <li>Rollback events (balance, payment) are processed as separate overwrite operations, not as duplicates (section 12).</li>
+    </ul>
+    <h2>11. Retries and fault tolerance</h2>
+    <table class="tbl">
+      <tr><th>Situation</th><th>Behavior</th></tr>
+      <tr><td>HTTP 5xx, network timeout &gt; 30 s</td><td>retry with backoff 1 → 4 → 16 → 64 min (5 attempts, an auto-retry window of ~85 min); the repeat is idempotent by <code>batch_id</code></td></tr>
+      <tr><td>HTTP 429</td><td>a 60-second pause, then the queue resumes</td></tr>
+      <tr><td>HTTP 4xx (except 429)</td><td>no retry: a business error → the manual lane</td></tr>
+      <tr><td>Attempts exhausted</td><td>the <code>error_dead</code> status + an alert + the manual triage queue</td></tr>
+      <tr><td>No webhook within the 30-min SLA</td><td>a fallback batch-status poll (sections 8.4, 17.3)</td></tr>
+      <tr><td>Critical Service failure</td><td>recovery from the status DB and the Kafka offset (RPO = 0)</td></tr>
+    </table>
+    <p>Messages excluded from auto-retry go to the <b>DLQ</b> with full context (the original event, the batch, the error code, the timestamp). The DLQ triage SLA is 4 business hours.</p>
+    <h2>12. Event types (Kafka)</h2>
+    <table class="tbl">
+      <tr><th>Event</th><th>Processing condition</th></tr>
+      <tr><td>STATUS_CHANGED</td><td>a status change IN ("Delinquent", "Restructured delinquent")</td></tr>
+      <tr><td>CLOSE</td><td>the closing status = "Closed by assignment"</td></tr>
+      <tr><td>T_PROLONGATION</td><td>contract prolongation</td></tr>
+      <tr><td>CNEW_SCHEDULE</td><td>a new payment schedule (credit holidays, etc.)</td></tr>
+      <tr><td>SAVE</td><td>a payment (cash flow)</td></tr>
+      <tr><td>BALANCE_CHANGED</td><td>a balance snapshot</td></tr>
+      <tr><td>BALANCE_CHANGE_ROLLBACK</td><td>a balance-change rollback</td></tr>
+      <tr><td>REPAYMENT_ROLLBACK</td><td>a payment rollback</td></tr>
+    </table>
+    <p><b>Notes.</b></p>
+    <ul>
+      <li>Events are processed in real time as they arrive from Kafka.</li>
+      <li><b>One batch = one entity</b> (a case or a payment): a deliberate trade-off — granular per-item statuses and simple diagnostics instead of throughput; CRM-B has no array-size limit.</li>
+      <li>An event carries only identifiers; the full data is fetched via the Core API (section 13).</li>
+    </ul>
+    <h2>13. Platform API for data retrieval</h2>
+    <table class="tbl">
+      <tr><th>Core API method</th><th>Purpose</th></tr>
+      <tr><td>GET /api/v1/contracts/{id}</td><td>a full contract slice (the source of the 80+ mapping fields)</td></tr>
+      <tr><td>GET /api/v1/contracts/{id}/schedule</td><td>the payment schedule</td></tr>
+      <tr><td>GET /api/v1/clients/{id}</td><td>borrower data and contacts</td></tr>
+      <tr><td>GET /api/v1/fundtransactions/{id}</td><td>a payment (cash flow) with its allocation</td></tr>
+      <tr><td>GET /api/v1/contracts/{id}/balances</td><td>the current debt balances</td></tr>
+    </table>
+    <p><b>Format rules:</b> numeric fields are JSON numbers (unquoted), the decimal separator is a dot; dates are ISO 8601 (UTC); string identifiers are at most 50 characters.</p>
+    <h2>14. Case field mapping</h2>
+    <h3>14.1. Request body (a fragment; the full mapping is 80+ fields)</h3>
+    <table class="tbl">
+      <tr><th>CRM-B field</th><th>Source (Platform)</th><th>Type</th><th>Req.</th><th>Note</th></tr>
+      <tr><td>external_case_id</td><td>contracts.id</td><td>string(50)</td><td>yes</td><td>idempotency key</td></tr>
+      <tr><td>case_number</td><td>contracts.number</td><td>string(50)</td><td>yes</td><td>contract number</td></tr>
+      <tr><td>status</td><td>contracts.status</td><td>enum</td><td>yes</td><td>status dictionary — 14.7</td></tr>
+      <tr><td>created_at</td><td>contracts.created_at</td><td>ISO 8601</td><td>yes</td><td></td></tr>
+      <tr><td>debtor.last_name</td><td>clients.last_name</td><td>string(100)</td><td>yes</td><td></td></tr>
+      <tr><td>debtor.first_name</td><td>clients.first_name</td><td>string(100)</td><td>yes</td><td></td></tr>
+      <tr><td>debtor.birth_date</td><td>clients.birth_date</td><td>date</td><td>yes</td><td></td></tr>
+      <tr><td>contacts[].phone</td><td>clients.phones</td><td>string E.164</td><td>yes</td><td><code>^\+7\d{10}$</code></td></tr>
+      <tr><td>contacts[].email</td><td>clients.emails</td><td>string</td><td>no</td><td>RFC 5322</td></tr>
+      <tr><td>finance.amount</td><td>contracts.principal</td><td>number</td><td>yes</td><td></td></tr>
+      <tr><td>finance.interest_rate</td><td>contracts.rate</td><td>number</td><td>yes</td><td></td></tr>
+      <tr><td>finance.issue_date</td><td>contracts.issue_date</td><td>date</td><td>yes</td><td></td></tr>
+      <tr><td>finance.term_months</td><td>contracts.term</td><td>int</td><td>yes</td><td></td></tr>
+      <tr><td>cession</td><td>cessions</td><td>object / null</td><td>no</td><td>see 14.3</td></tr>
+      <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td></tr>
+    </table>
+    <h3>14.2. Identifiers</h3>
+    <p><code>external_case_id</code> is the sender-side global case key. <code>crm_case_id</code> is assigned by CRM-B and arrives only in the webhook (not sent in the request).</p>
+    <h3>14.3. Assignment data</h3>
+    <ul>
+      <li>if <code>cessions.cession_id</code> is not null → a block: the assignee name, the tax ID (10 digits), the assignment contract date and number;</li>
+      <li>if there is no assignment → <code>"cession": null</code>.</li>
+    </ul>
+    <h3>14.4. Borrower data</h3>
+    <p>Full name, date of birth, tax ID (when available). PII is transferred only over HTTPS and masked in the Service's logs (section 20).</p>
+    <h3>14.5. Contacts</h3>
+    <p>A contacts array. Phone — E.164, regex validation <code>^\+7\d{10}$</code> (tightened after an incident — Appendix A). Email — RFC 5322 validation.</p>
+    <h3>14.6. Financial parameters</h3>
+    <p>The contract amount, the interest rate, the TCC, the issue date, the term, the current status, the outstanding principal, the overdue debt — a snapshot from the balances as of the event date.</p>
+    <h3>14.7. Status dictionary (a fragment)</h3>
+    <table class="tbl">
+      <tr><th>Platform status</th><th>CRM-B enum value</th></tr>
+      <tr><td>Delinquent</td><td>delinquent</td></tr>
+      <tr><td>Restructured delinquent</td><td>restructured_delinquent</td></tr>
+      <tr><td>Closed by assignment</td><td>closed_by_cession</td></tr>
+    </table>
+    <h2>15. Payment field mapping</h2>
+    <h3>15.1. Request body (a fragment)</h3>
+    <table class="tbl">
+      <tr><th>CRM-B field</th><th>Source (Platform)</th><th>Type</th><th>Req.</th><th>Note</th></tr>
+      <tr><td>external_payment_id</td><td>fundtransactions.id (the cash-flow ID)</td><td>string(50)</td><td>yes</td><td>idempotency key</td></tr>
+      <tr><td>external_contract_id</td><td>contracts.id</td><td>string(50)</td><td>yes</td><td>the case must exist in CRM-B; otherwise — <code>waiting_for_case</code> (section 10)</td></tr>
+      <tr><td>payment_date</td><td>fundtransactions.date</td><td>ISO 8601</td><td>yes</td><td>UTC</td></tr>
+      <tr><td>amount</td><td>fundtransactions.amount</td><td>number</td><td>yes</td><td></td></tr>
+      <tr><td>components[]</td><td>the cash-flow allocation</td><td>array</td><td>yes</td><td>see 15.4</td></tr>
+      <tr><td>balances_after</td><td>balances (a snapshot)</td><td>object</td><td>yes</td><td>see 15.5</td></tr>
+    </table>
+    <h3>15.2. Identifiers</h3>
+    <p><code>external_payment_id</code> = the cash-flow ID from the Kafka event; used to request the data via the Core API and for idempotency checks.</p>
+    <h3>15.3. Date and amount</h3>
+    <p>Date — ISO 8601 (UTC); amount — a JSON number with a dot as the decimal separator.</p>
+    <h3>15.4. Payment allocation</h3>
+    <p>An array of <code>{ amount_type, amount }</code> components; <code>amount_type</code>: <code>principal</code> / <code>interest</code> / <code>penalty</code> / <code>fee</code>.</p>
+    <p>The allocation method belongs to the Platform (a cash-flow type directory → the CRM-B enum); the Service neither recalculates nor arithmetically validates the allocation.</p>
+    <h3>15.5. Post-payment balances</h3>
+    <p>A snapshot as of the payment date: the outstanding principal, the accrued interest, the penalty, the overdue debt. Used by CRM-B for consistency control; a mismatch with previously loaded state — the <code>payment_conflict</code> code (section 16).</p>
+    <h2>16. Validation errors</h2>
+    <p>Validation is two-stage:</p>
+    <ol>
+      <li><b>Synchronous</b> — HTTP 422 for gross request-format errors (a missing mandatory field, a wrong type, an empty array). Body: <code>{ code, message, errors[] }</code> — one entry per error, uniform with the webhook's <code>validation_errors</code>.</li>
+      <li><b>Asynchronous</b> — detailed validation of individual items (cases/payments) runs in CRM-B; the per-item result is returned in the webhook with <code>result_code</code> and per-field <code>validation_errors</code>.</li>
+    </ol>
+    <p>The item error format (uniform for cases and payments):</p>
+    <pre class="code">{
+  "external_case_id": "CT-0000889577",
+  "status": "error",
+  "result_code": "validation_error",
+  "validation_errors": {
+    "contacts[0].phone": ["the format does not match E.164"]
+  }
+}</pre>
+    <p>The result-code catalog:</p>
+    <table class="tbl">
+      <tr><th>Code</th><th>Situation</th><th>Route</th></tr>
+      <tr><td>validation_error</td><td>item field errors</td><td>manual lane: data correction</td></tr>
+      <tr><td>case_already_exists</td><td>an identical case is already loaded</td><td>an idempotent repeat → success</td></tr>
+      <tr><td>payment_conflict</td><td>a payment with this ID already exists, the parameters (incl. balances) differ</td><td>manual triage: a potential sender error</td></tr>
+      <tr><td>case_not_found</td><td>the payment references an unloaded case</td><td><code>waiting_for_case</code> → auto-processing</td></tr>
+      <tr><td>business_error</td><td>an invalid directory state</td><td>manual lane</td></tr>
+      <tr><td>internal_error</td><td>an internal item-processing error</td><td>retry → manual lane</td></tr>
+    </table>
+    <h2>17. Service API methods</h2>
+    <h3>17.1. Method register</h3>
+    <table class="tbl">
+      <tr><th>Method</th><th>Path</th><th>Purpose</th></tr>
+      <tr><td>POST</td><td>/api/v1/cases</td><td>sending a case batch to CRM-B</td></tr>
+      <tr><td>POST</td><td>/api/v1/payments</td><td>sending a payment batch</td></tr>
+      <tr><td>POST</td><td>/api/v1/webhooks/crm-b/cases</td><td>an inbound webhook: case results</td></tr>
+      <tr><td>POST</td><td>/api/v1/webhooks/crm-b/payments</td><td>an inbound webhook: payment results</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/cases/{external_case_id}</td><td>a case's upload status</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/payments/{external_payment_id}</td><td>a payment's upload status</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/batches/{batch_id}</td><td>a batch's upload status</td></tr>
+      <tr><td>GET</td><td>/api/v1/service/version</td><td>the Service version</td></tr>
+    </table>
+    <h3>17.2. Specification — contract-first (OpenAPI, a fragment)</h3>
+    <pre class="code">paths:
+  /api/v1/service/batches/{batch_id}:
+    get:
+      summary: Batch upload status
+      parameters:
+        - name: batch_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Batch found — status and items
+        "404":
+          description: The batch was not sent to CRM-B</pre>
+    <p>The full specification is maintained in <code>openapi.yaml</code> and delivered together with the spec (a fragment here).</p>
+    <h3>17.3. Status-method logic</h3>
+    <ol>
+      <li>Look up the record in the Service DB by key (<code>external_case_id</code> / <code>external_payment_id</code> / <code>batch_id</code>).</li>
+      <li>Found → the transfer status and related entities: for a case — all payments sent for that contract; for a batch — all items with their statuses.</li>
+      <li>Not found → 404: the entity was never sent to CRM-B.</li>
+    </ol>
+    <p><b>Case and payment data is not stored in the Service DB</b> (PII hygiene): only identifiers, batches and statuses; the full data is re-fetched via the Core API when needed.</p>
+    <h2>18. Service database structure</h2>
+    <p>The structure is described as an ER diagram (entities, attributes, relationships)</p>
+    <p>Relationships: batch → cases (1:N), batch → payments (1:N), case → payments (1:N). The tables hold only identifiers, statuses and validation errors; entity data is not duplicated.</p>
+    <h2>19. Monitoring and logging</h2>
+    <table class="tbl">
+      <tr><th>Group</th><th>Metrics</th></tr>
+      <tr><td>Consumer</td><td>topic lag, processing speed by event type</td></tr>
+      <tr><td>Delivery</td><td>p95 "event → final status", the 2xx/5xx share, retries, outbound queue depth</td></tr>
+      <tr><td>Webhooks</td><td>the lost share (the fallback poll fired), callback latency</td></tr>
+      <tr><td>Errors</td><td>counters by code, <code>error_dead</code> &gt; 0, DLQ depth</td></tr>
+    </table>
+    <p>Logs: every record contains <code>batch_id</code> and <code>external_*_id</code> — end-to-end trace correlation from the Kafka event to the final status. Alerts: <code>error_dead</code>, lag &gt; 10,000, a 5xx share &gt; 5% over 10 minutes, no webhook within the SLA.</p>
+    <h2>20. Security and PII</h2>
+    <ul>
+      <li>The CRM-B API key — only from the secret store; banned from input parameters, logs, job results and reports.</li>
+      <li>Borrower PII: transfer over HTTPS; a field whitelist; masking in logs; 180-day log retention; 152-FZ compliance.</li>
+      <li>Webhooks: vendor signature verification (the <code>X-Signature</code> header) + an IP whitelist; a failed check → 401.</li>
+      <li>The Service's status methods — service-to-service token authorization.</li>
+    </ul>
+    <h2>21. Acceptance criteria</h2>
+    <ol>
+      <li>Re-sending an identical batch creates no duplicates in CRM-B; the idempotent repeat is recorded as success.</li>
+      <li>A 1-hour CRM-B outage causes no event loss: the batches are delivered after recovery, the statuses are consistent.</li>
+      <li>The final status of every item is available for every batch (the status methods of section 17).</li>
+      <li>A payment arriving before its case is processed automatically after the case is loaded (<code>waiting_for_case</code>).</li>
+      <li>A lost webhook is recovered by the fallback poll within the 30-minute SLA.</li>
+      <li>The share of events processed without manual intervention (except source validation errors) is ≥ 99% per week.</li>
+      <li>The monitoring dashboard covers the metrics of section 19; the alerts are configured and verified on a test run.</li>
+    </ol>
+    <h2>22. Constraints, assumptions, open questions</h2>
+    <p><b>Constraints:</b> the "1 entity = 1 batch" mode is fixed as the exchange standard; retries are not resumed after <code>error_dead</code> without a manual decision.</p>
+    <p><b>Assumptions:</b> the volumes of section 6 are an estimate from historical peaks, to be refined after the first month of operation.</p>
+    <p><b>Open questions:</b></p>
+    <ol>
+      <li>The webhook signature format — to be finalized with the vendor (the current version: a static secret in a header).</li>
+      <li>Re-sending a case after the <code>created</code> status when the data changes (update or reject) — a product decision is required.</li>
+      <li>DLQ retention and auto-cleanup — to be agreed with information security.</li>
+    </ol>
+    <h2>Appendix A. Change history</h2>
+    <table class="tbl">
+      <tr><th>Version</th><th>Change</th></tr>
+      <tr><td>1.0</td><td>Initial version: cases, payments, idempotency, webhooks</td></tr>
+      <tr><td>1.1</td><td>Added balance and payment rollback events</td></tr>
+      <tr><td>1.2</td><td>Tightened phone validation (E.164); per-field error detail</td></tr>
+    </table>
+    <p>*(dates are omitted in the portfolio version)*</p>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · <a href="02-collection.html">← Project 2 card</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>
