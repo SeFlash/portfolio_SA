@@ -38,9 +38,73 @@ flowchart LR
     B -- "результаты, ошибки, ответы" --> P
     P -- "результаты операций" --> O
     </pre></div>
+    <h2>Схема взаимодействия</h2>
+    <p>Описана с использованием UML sequence diagram (диаграмма последовательности)</p>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant BPM
+    participant KafkaBPM@{ "type": "queue" }
+    participant Adapter as "Адаптер"
+    participant AdapterDB@{ "type": "database" }
+    participant KafkaCFT@{ "type": "queue" }
+    participant CFT as "АБС ЦФТ"
+
+    Note over BPM, Adapter: 1. Запрос операции
+    BPM-)KafkaBPM: Отправка события cft.&lt;домен&gt;.&lt;операция&gt;.started </br> в топик bpm.request (JSON)
+    KafkaBPM-)Adapter: Читает из топика bpm.request
+
+    Note over Adapter: 2. Fail Fast: техническая валидация
+    alt Валидация НЕ пройдена
+        Adapter--)KafkaBPM: Отправка события cft.&lt;операция&gt;.completed<br/>(JSON с errorCode="REQUEST_VALIDATION_FAILED")
+        Note right of Adapter: Сообщение в ЦФТ не отправляется
+        KafkaBPM--)BPM: Доставляет ответ с ошибкой валидации
+    else Валидация пройдена
+        Note over Adapter,CFT: 3. Запрос в ЦФТ
+        Adapter->>Adapter: Генерирует requestId,<br/> формирует сообщение для cft.&lt;операция&gt;.forwarded
+        Adapter->>AdapterDB: Сохраняет операцию,<br/>статус "CFT_RESPONSE_WAITING"
+        Adapter-)KafkaCFT: Отправка сообщения в топик abs.request
+        KafkaCFT-)CFT: Вычитывает запрос из топика abs.request
+
+        Note over Adapter,CFT: 4. Ожидание ответа
+        CFT->>CFT: Выполняет операцию <br/>(клиент, договор, платеж)
+        CFT--)KafkaCFT: Отправка сообщения cft.&lt;операция&gt;.finished<br/> в топик abs.response (JSON с данными по операции)
+        KafkaCFT->>Adapter: Читает из топика abs.response, корреляция по requestId
+
+        Note over Adapter: 5. Интерпретация ответа
+        Adapter->>AdapterDB: Статус "CFT_RESPONSE_RECEIVED"
+        alt Status=1 (успех ЦФТ) + корректные данные
+            Adapter->>Adapter: Формирует сообщения для BPM с result = успешное значение <br/>(FOUND / NOT_FOUND / CREATED / UPDATED / RESERVED / PAID)
+        else Status=0 (ошибка ЦФТ)
+            Adapter->>Adapter: Формирует сообщения для BPM с errorCode="CFT_REJECTED"
+            Adapter->>AdapterDB: Запись в логи адаптера
+        else Status=1 (успех ЦФТ) + некорректные данные
+            Adapter->>Adapter: Формирует сообщения для BPM с result="CFT_INVALID_REPSONSE"
+            Adapter->>AdapterDB: Запись в логи адаптера
+            Adapter--)KafkaBPM: Отправка в DLQ
+        Note over Adapter,BPM: 6. Результат в BPM
+        Adapter--)KafkaBPM: Отправка сообщения cft.&lt;операция&gt;.completed в топик bpm.response <br/> (JSON + данные по операции)
+        KafkaBPM--)BPM: Доставляет ответ по событию cft.&lt;домен&gt;.&lt;операция&gt;.finished <br/> (JSON с данными), корреляция по processId
+    end
+end
+    </pre></div>
     <h2>Что сделал</h2>
     <ol>
-      <li><b>11 интеграционных контрактов</b> (AsyncAPI 3.0, JSON Schema + текстовые спецификации) для событийного обмена по Kafka — по одному на каждую бизнес-операцию, с версионированием и CHANGELOG</li>
+      <li><b>11 интеграционных контрактов</b> (AsyncAPI 3.0, JSON Schema + текстовые спецификации) для событийного обмена по Kafka — по одному на каждую бизнес-операцию, с версионированием и CHANGELOG
+        <p>Текстовые спецификации включали:</p>
+        <ul>
+          <li>Назначение</li>
+          <li>Правила контракта</li>
+          <li>Алгоритм и последовательность взаимодействия</li>
+          <li>Топики и партиционирование</li>
+          <li>Kafka-record (headers, partition key)</li>
+          <li>Типы событий</li>
+          <li>Маппинг параметров и правил валидации</li>
+          <li>DLQ</li>
+          <li>Критерии приёмки</li>
+          <li>Открытые вопросы по контракту</li>
+        </ul>
+      </li>
       <li><b>Единая модель обработки ошибок для 11 операций</b>:
         <ul>
           <li>каталоги кодов ошибок по каждой операции</li>
@@ -59,7 +123,16 @@ flowchart LR
       </li>
       <li><b>Аудит спецификаций команды банка</b>: сверка независимо написанных описаний одного и того же обмена → <b>реестр 19 расхождений</b> с приоритизацией P0/P1/P2, отчёт доработок, бэклог вопросов к внешнему партнёру с готовыми решениями</li>
       <li><b>Тест-кейсы</b>: позитивные/негативные, минимальные обязательные наборы, граничные значения; диаграммы последовательности (Mermaid) и таблицы решений</li>
-      <li><b>Спецификация сервиса</b> с полным описанием механизма работы и назначения сервиса для передачи заказчику.</li>
+      <li><b>Спецификация сервиса</b> с полным описанием механизма работы и назначения сервиса для передачи заказчику. Включает:
+        <ul>
+          <li>Назначение и роль сервиса</li>
+          <li>Границы ответственности</li>
+          <li>Архитектура и принципы взаимодействия</li>
+          <li>Принципы работы и инварианты</li>
+          <li>Общие правила обработки</li>
+          <li>Реестр точек интеграции</li>
+        </ul>
+      </li>
     </ol>
     <h2>Пример обезличенного фрагмента контракта операции</h2>
     <pre class="code"><span class="k">asyncapi</span>: <span class="n">3.0.0</span>
@@ -99,8 +172,8 @@ flowchart LR
   <footer>© 2026 Сергей Созонов · <a href="./">← Все проекты</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
 </div>
 <script type="module">
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
 </script>
 </body>
 </html>

@@ -40,21 +40,46 @@
       <tr><td>5</td><td>Account freezes (FTS rulings)</td><td>FTS</td><td>INN → active operation suspensions</td></tr>
       <tr><td>6</td><td>Arbitration case participation</td><td>Arbitration courts</td><td>INN → roles (plaintiff/defendant/third party), all pages</td></tr>
     </table>
-    <h2>Architecture: two modes of one connector</h2>
+    <h2>Component interaction scenario for checks</h2>
     <div class="mermaid-box"><pre class="mermaid">
-flowchart TB
-    subgraph Sync ["Synchronous path (inside the BPM process)"]
-        B[BPM worker] --> H[Topic handler] --> C[Check connector]
+sequenceDiagram
+    autonumber
+    participant Bpm as "Core/BPMN process"
+    participant Svc as "Checks service"
+    participant Damia as "DaMIA (external service)"
+    participant DB@{ "type" : "database" } as "PostgreSQL (service DB)"
+
+    Bpm->>Svc: a task from the damia_{module}.v1 topic (leadId)
+    alt All lead data is present
+        Svc->>Svc: Parameter value validation
+    else Lead data is missing
+        Svc->>Bpm: Enrichment from the core <br/> GET /api/v1/leads/{leadId}
+        Bpm-->>Svc: 200 + JSON (lead data)
     end
-    subgraph Async ["Asynchronous path (via API)"]
-        R[HTTP request] --> Q[Task queue] --> W[Queue worker]
-        W --> C
-        W -- "result callback" --> Core[Platform core]
+    Svc->>DB: daily request-cache lookup
+    alt a fresh result for today exists
+        Note over Svc: without a call to DaMIA
+        DB-->>Svc: the cached result
+    else no cache
+        Note over Svc,Damia: a call to DaMIA
+        loop until a timeout or 5xx — up to DAMIA_RETRY_COUNT attempts
+            Svc->>Damia: an HTTP check request (FTS / FSSP / Arbitration courts)
+            alt DaMIA is not responding or returns 5xx
+                Damia--xSvc: timeout / 5xx
+                Note over Svc,Damia: a DAMIA_RETRY_DELAY_MS pause, then a retry
+            else the source response is received
+                Damia-->>Svc: the source response
+            end
+        end
+        Svc->>DB: request logging
     end
-    C --> D[External registry API]
-    C --> J[(Call log)]
+    Note over Svc: parsing the response and mapping to the BPM result
+    alt data found
+        Svc->>Bpm: complete — variables + a link to the HTML report
+    else no data
+        Svc->>Bpm: BPMN error NOT_FOUND
+    end
     </pre></div>
-    <p>The synchronous path — checks inside the BPMN process (a topic handler). The asynchronous path — an HTTP request, queuing, an <b>instant empty 200</b>, the result returns to the core via a callback from the worker. Every external API call is logged.</p>
     <h2>Cross-cutting solutions across all contracts</h2>
     <ol>
       <li><b>Fallback parameter resolution</b>: optional inputs (full name, INN, date of birth) are fetched from lead data via the Core API — the contracts survive a "minimum input"</li>
@@ -74,7 +99,7 @@ flowchart TB
 <span class="n">6.</span> <span class="k">Error handling</span>      — retries, codes, BPMN errors</pre>
     <h2>Result</h2>
     <ul>
-      <li>6 connector contracts accepted by the development team and running in production in both modes (sync/async)</li>
+      <li>6 connector contracts accepted by the development team and running in production</li>
       <li>The unified contract format cut the time to describe new checks (a new check is added "by template")</li>
     </ul>
     <h2>Tech stack</h2>
@@ -87,8 +112,8 @@ flowchart TB
   <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
 </div>
 <script type="module">
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
 </script>
 </body>
 </html>
