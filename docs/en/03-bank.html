@@ -38,9 +38,73 @@ flowchart LR
     B -- "results, errors, responses" --> P
     P -- "operation results" --> O
     </pre></div>
+    <h2>Interaction sequence</h2>
+    <p>Described with a UML sequence diagram</p>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant BPM
+    participant KafkaBPM@{ "type": "queue" }
+    participant Adapter as "Adapter"
+    participant AdapterDB@{ "type": "database" }
+    participant KafkaCFT@{ "type": "queue" }
+    participant CFT as "CFT ABS"
+
+    Note over BPM, Adapter: 1. Operation request
+    BPM-)KafkaBPM: Sends the cft.&lt;domain&gt;.&lt;operation&gt;.started event </br> to the bpm.request topic (JSON)
+    KafkaBPM-)Adapter: Reads from the bpm.request topic
+
+    Note over Adapter: 2. Fail fast: technical validation
+    alt Validation FAILED
+        Adapter--)KafkaBPM: Sends the cft.&lt;operation&gt;.completed event<br/>(JSON with errorCode="REQUEST_VALIDATION_FAILED")
+        Note right of Adapter: The message is not sent to CFT
+        KafkaBPM--)BPM: Delivers the validation-error response
+    else Validation passed
+        Note over Adapter,CFT: 3. Request to CFT
+        Adapter->>Adapter: Generates the requestId,<br/>builds the cft.&lt;operation&gt;.forwarded message
+        Adapter->>AdapterDB: Saves the operation,<br/>status "CFT_RESPONSE_WAITING"
+        Adapter-)KafkaCFT: Sends the message to the abs.request topic
+        KafkaCFT-)CFT: Consumes the request from the abs.request topic
+
+        Note over Adapter,CFT: 4. Waiting for the response
+        CFT->>CFT: Executes the operation <br/>(client, contract, payment)
+        CFT--)KafkaCFT: Sends the cft.&lt;operation&gt;.finished message<br/> to the abs.response topic (JSON with the operation data)
+        KafkaCFT->>Adapter: Reads from the abs.response topic, correlation by requestId
+
+        Note over Adapter: 5. Response interpretation
+        Adapter->>AdapterDB: Status "CFT_RESPONSE_RECEIVED"
+        alt Status=1 (CFT success) + correct data
+            Adapter->>Adapter: Builds the BPM messages with result = a success value <br/>(FOUND / NOT_FOUND / CREATED / UPDATED / RESERVED / PAID)
+        else Status=0 (CFT error)
+            Adapter->>Adapter: Builds the BPM messages with errorCode="CFT_REJECTED"
+            Adapter->>AdapterDB: Writes to the adapter logs
+        else Status=1 (CFT success) + incorrect data
+            Adapter->>Adapter: Builds the BPM messages with result="CFT_INVALID_REPSONSE"
+            Adapter->>AdapterDB: Writes to the adapter logs
+            Adapter--)KafkaBPM: Sent to the DLQ
+        Note over Adapter,BPM: 6. Result to BPM
+        Adapter--)KafkaBPM: Sends the cft.&lt;operation&gt;.completed message to the bpm.response topic <br/> (JSON + the operation data)
+        KafkaBPM--)BPM: Delivers the response via the cft.&lt;domain&gt;.&lt;operation&gt;.finished event <br/> (JSON with the data), correlation by processId
+    end
+end
+    </pre></div>
     <h2>What I did</h2>
     <ol>
-      <li><b>11 integration contracts</b> (AsyncAPI 3.0, JSON Schema + textual specs) for event exchange over Kafka — one per business operation, with versioning and a CHANGELOG</li>
+      <li><b>11 integration contracts</b> (AsyncAPI 3.0, JSON Schema + textual specs) for event exchange over Kafka — one per business operation, with versioning and a CHANGELOG
+        <p>The textual specifications included:</p>
+        <ul>
+          <li>Purpose</li>
+          <li>Contract rules</li>
+          <li>The interaction algorithm and sequence</li>
+          <li>Topics and partitioning</li>
+          <li>The Kafka record (headers, partition key)</li>
+          <li>Event types</li>
+          <li>Parameter mapping and validation rules</li>
+          <li>DLQ</li>
+          <li>Acceptance criteria</li>
+          <li>Open questions on the contract</li>
+        </ul>
+      </li>
       <li><b>A unified error handling model for the 11 operations</b>:
         <ul>
           <li>error code catalogs per operation</li>
@@ -59,7 +123,16 @@ flowchart LR
       </li>
       <li><b>Audit of the bank team's specs</b>: reconciling independently written descriptions of the same exchange → <b>a register of 19 discrepancies</b> with P0/P1/P2 prioritization, a rework report, a backlog of questions for the external partner with ready solutions</li>
       <li><b>Test cases</b>: positive/negative, minimal mandatory sets, boundary values; sequence diagrams (Mermaid) and decision tables</li>
-      <li><b>A service specification</b> with a full description of the service's mechanics and purpose for handover to the customer.</li>
+      <li><b>A service specification</b> with a full description of the service's mechanics and purpose for handover to the customer. It includes:
+        <ul>
+          <li>The service's purpose and role</li>
+          <li>Responsibility boundaries</li>
+          <li>Architecture and interaction principles</li>
+          <li>Operating principles and invariants</li>
+          <li>General processing rules</li>
+          <li>An integration-point register</li>
+        </ul>
+      </li>
     </ol>
     <h2>An anonymized operation contract fragment</h2>
     <pre class="code"><span class="k">asyncapi</span>: <span class="n">3.0.0</span>
@@ -99,8 +172,8 @@ flowchart LR
   <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
 </div>
 <script type="module">
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
 </script>
 </body>
 </html>

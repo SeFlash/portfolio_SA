@@ -40,21 +40,46 @@
       <tr><td>5</td><td>Блокировки счетов (решения ФНС)</td><td>ФНС</td><td>ИНН → действующие приостановления операций</td></tr>
       <tr><td>6</td><td>Участия в арбитражных делах</td><td>Арбитражи</td><td>ИНН → роли (истец/ответчик/третье лицо), все страницы</td></tr>
     </table>
-    <h2>Архитектура: два режима работы одного коннектора</h2>
+    <h2>Сценарий взаимодействия компонентов при проверках</h2>
     <div class="mermaid-box"><pre class="mermaid">
-flowchart TB
-    subgraph Sync ["Синхронный путь (внутри BPM-процесса)"]
-        B[BPM-воркер] --> H[Хэндлер топика] --> C[Коннектор проверки]
+sequenceDiagram
+    autonumber
+    participant Bpm as "Core/BPMN-процесс"
+    participant Svc as "Сервис проверок"
+    participant Damia as "DaMIA (внешний сервис)"
+    participant DB@{ "type" : "database" } as "PostgreSQL (БД сервиса)"
+
+    Bpm->>Svc: задача топика damia_{module}.v1 (leadId)
+    alt Все данные по лиду есть
+        Svc->>Svc: Валидация значений параметров
+    else Данных по лиду не хватает
+        Svc->>Bpm: Обогащение из ядра <br/> GET /api/v1/leads/{leadId}
+        Bpm-->>Svc: 200 + JSON (Данные по лиду)
     end
-    subgraph Async ["Асинхронный путь (по API)"]
-        R[HTTP-запрос] --> Q[Очередь задач] --> W[Воркер очереди]
-        W --> C
-        W -- "callback результата" --> Core[Ядро платформы]
+    Svc->>DB: поиск суточного кэша обращений
+    alt свежий результат за сегодня есть
+        Note over Svc: без обращения к DaMIA
+        DB-->>Svc: результат из кэша
+    else кэша нет
+        Note over Svc,Damia: обращение к DaMIA
+        loop пока таймаут или 5xx — до DAMIA_RETRY_COUNT попыток
+            Svc->>Damia: HTTP-запрос проверки (ФНС / ФССП / Арбитражи)
+            alt DaMIA не отвечает или ответ 5xx
+                Damia--xSvc: таймаут / 5xx
+                Note over Svc,Damia: пауза DAMIA_RETRY_DELAY_MS, затем повтор
+            else ответ источника получен
+                Damia-->>Svc: ответ источника
+            end
+        end
+        Svc->>DB: журналирование обращения
     end
-    C --> D[Внешний API реестра]
-    C --> J[(Журнал обращений)]
+    Note over Svc: парсинг ответа и маппинг в BPM-результат
+    alt данные найдены
+        Svc->>Bpm: complete — переменные + ссылка на HTML-отчёт
+    else данных нет
+        Svc->>Bpm: BPMN error NOT_FOUND
+    end
     </pre></div>
-    <p>Синхронный путь — проверки внутри BPMN-процесса (хэндлер топика). Асинхронный — приём HTTP-запроса, постановка в очередь, <b>мгновенный 200 без тела</b>, результат возвращается в ядро callback'ом из воркера. Каждое обращение к внешнему API журналируется.</p>
     <h2>Сквозные решения всех контрактов</h2>
     <ol>
       <li><b>Fallback-резолвинг параметров</b>: необязательные входы (ФИО, ИНН, дата рождения) добираются из данных лида через Core API — контракты устойчивы к «прислали минимум»</li>
@@ -74,7 +99,7 @@ flowchart TB
 <span class="n">6.</span> <span class="k">Обработка ошибок</span>     — ретраи, коды, BPMN-ошибки</pre>
     <h2>Результат</h2>
     <ul>
-      <li>6 контрактов-коннекторов приняты командой разработки и работают в проде в двух режимах (sync/async)</li>
+      <li>6 контрактов-коннекторов приняты командой разработки и работают в проде</li>
       <li>Единый формат контрактов сократил время описания новых проверок (проверка добавляется «по образцу»)</li>
     </ul>
     <h2>Технологический стек</h2>
@@ -87,8 +112,8 @@ flowchart TB
   <footer>© 2026 Сергей Созонов · <a href="./">← Все проекты</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
 </div>
 <script type="module">
-import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
 </script>
 </body>
 </html>
