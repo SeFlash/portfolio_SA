@@ -26,19 +26,47 @@
 
 ```mermaid
 sequenceDiagram
-    participant U as Пользователь ЛК
-    participant API as API отчётов
-    participant W as Worker генерации
-    participant S as Хранилище файлов
+    autonumber
+    participant U as "Пользователь ЛК"
+    participant API as "Сервис отчетов (API)"
+    participant DB@{ "type": "database" } as "БД задач (статусы)"
+    participant Q@{ "type": "queue" } as "Очередь задач"
+    participant W as "Worker генерации"
+    participant B as "Сервис «Заемщики»"
+    participant Core as "Ядро (Core)"
+    participant S as "Хранилище файлов"
 
     U->>API: POST /reports {параметры}
-    API->>API: анти-дубли: активная задача с теми же параметрами?
-    API-->>U: 202 Accepted + task_id (статус «В обработке»)
-    API->>W: задача в очередь
-    W->>S: файл (TTL 72 ч)
+    API->>DB: анти-дубли: активная задача с теми же параметрами?
+    alt дубль найден
+        API-->>U: 202 + task_id существующей задачи (новая не создаётся)
+    else дубля нет
+        API->>DB: создание задачи, статус pending
+        API-->>U: 202 Accepted + task_id (статус «В обработке»)
+        API-)Q: задача в очередь
+        Q-)W: Worker вычитывает задачу
+        W->>DB: статус in_progress
+        W->>B: GET данные отчёта (инфо лидов и данные заёмщиков)
+        B-->>W: данные (JSON)
+        W->>Core: GET обогащение данных по контрактам и заявкам на кредит
+        Core-->>W: данные (JSON)
+        Note over W,Core: инфо по лидам из Core не запрашивается
+        alt данные получены
+            W->>S: выгрузка файла (TTL 72 ч)
+            W->>DB: статус done + ссылка на файл
+        else ошибка источника / генерации
+            W->>DB: статус error (код ошибки)
+        end
+    end
     U->>API: GET /reports/{id} (адаптивный polling)
-    API-->>U: 200 Готово → ссылка
-    U->>S: GET файл (повторно — без регенерации)
+    alt задача done
+        API-->>U: 200 Готово → ссылка
+        U->>S: GET файл (повторно — без регенерации)
+    else задача error
+        API-->>U: 200 + статус ошибки (код для пользователя)
+    else в обработке
+        API-->>U: 200 + статус pending / in_progress
+    end
 ```
 
 Статусная строка с информацией по генерации отчетов реализована через адаптивный polling.

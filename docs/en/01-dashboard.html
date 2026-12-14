@@ -44,19 +44,47 @@
     <p>Sequence diagram:</p>
     <div class="mermaid-box"><pre class="mermaid">
 sequenceDiagram
-    participant U as Portal user
-    participant API as Reports API
-    participant W as Generation worker
-    participant S as File storage
+    autonumber
+    participant U as "Portal user"
+    participant API as "Reports service (API)"
+    participant DB@{ "type": "database" } as "Task DB (statuses)"
+    participant Q@{ "type": "queue" } as "Task queue"
+    participant W as "Generation worker"
+    participant B as "Borrowers service"
+    participant Core as "Core"
+    participant S as "File storage"
 
     U->>API: POST /reports {parameters}
-    API->>API: anti-duplicate: active task with the same parameters?
-    API-->>U: 202 Accepted + task_id (status "Processing")
-    API->>W: task to queue
-    W->>S: file (TTL 72h)
+    API->>DB: anti-duplicates: an active task with the same parameters?
+    alt duplicate found
+        API-->>U: 202 + the existing task's task_id (no new task is created)
+    else no duplicate
+        API->>DB: task creation, pending status
+        API-->>U: 202 Accepted + task_id (status "Processing")
+        API-)Q: task to the queue
+        Q-)W: the Worker picks up the task
+        W->>DB: in_progress status
+        W->>B: GET the report data (lead info and borrower data)
+        B-->>W: data (JSON)
+        W->>Core: GET enrichment with contract and loan-application data
+        Core-->>W: data (JSON)
+        Note over W,Core: lead info is not requested from the Core
+        alt data received
+            W->>S: file export (TTL 72h)
+            W->>DB: done status + the file link
+        else source / generation error
+            W->>DB: error status (error code)
+        end
+    end
     U->>API: GET /reports/{id} (adaptive polling)
-    API-->>U: 200 Ready → link
-    U->>S: GET file (repeat — no regeneration)
+    alt task done
+        API-->>U: 200 Ready → link
+        U->>S: GET file (repeat — no regeneration)
+    else task error
+        API-->>U: 200 + the error status (a user-facing code)
+    else in progress
+        API-->>U: 200 + pending / in_progress status
+    end
     </pre></div>
     <p>The report generation status bar uses adaptive polling:</p>
     <ul>
