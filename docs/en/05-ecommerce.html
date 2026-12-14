@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project 5 · Online store: the buyer interface — Sergey Sozonov</title>
+<meta name="description" content="Project: designing the buyer interface of an online store — the product showcase, product card and cart. 3 microservices, 11 methods, OpenAPI 3.0.1, ERD, a role model.">
+<meta property="og:title" content="Sergey Sozonov — Systems Analyst · FinTech">
+<meta property="og:description" content="Event-driven integrations · REST API · Kafka · AsyncAPI · data models · compliance">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/05-ecommerce.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/05-ecommerce.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← All projects</a>
+      <nav class="lang" aria-label="Language / Язык"><a href="../ru/05-ecommerce.html" hreflang="ru">RU</a><b>EN</b></nav>
+    </div>
+    <p class="eyebrow">Portfolio · Systems Analyst</p>
+    <h1>Project 5. Online store: the buyer interface — the showcase, product card and cart</h1>
+    <blockquote class="pquote">E-commerce, an online store for household chemicals · role: systems analyst — the full design cycle of the Buyer functionality: from user stories and requirements to the data model, REST API contracts and OpenAPI · the project is under NDA — an abridged version is published</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Context</h2>
+    <p>An online store selling household chemicals. The Buyer part of the system includes three functional blocks:</p>
+    <ul>
+      <li>the <b>product showcase (catalog)</b> — a category tree and a product list with filtering, sorting, search and pagination;</li>
+      <li>the <b>product card</b> — detailed product information: photos, prices (including promo ones), rating and reviews, availability; actions — favorites, comparison, the cart, one-click purchase;</li>
+      <li>the <b>cart</b> — the list of selected products: quantities, the total cost with promotions applied, a promo code, proceeding to checkout.</li>
+    </ul>
+    <p>Initial conditions: both pickup and delivery are available, the store runs promotions, and a website and a mobile app are being developed (a single public API).</p>
+    <h2>Task</h2>
+    <p>Design the functionality of the three buyer-interface blocks: user stories, functional and non-functional requirements, use case scenarios, screen forms, the data model, microservice contracts and an OpenAPI specification.</p>
+    <h2>Project boundaries</h2>
+    <p><b>In scope</b> — the functionality of the three buyer-interface blocks (the showcase, the product card, the cart): requirements, scenarios, screen forms, the data model, API contracts.</p>
+    <p><b>Out of scope:</b></p>
+    <ul>
+      <li>order placement and payment (the checkout flow from the cart);</li>
+      <li>delivery and pickup processes;</li>
+      <li>review and comment CRUD (in the Buyer block — read-only; creation and moderation belong to adjacent blocks);</li>
+      <li>the store's Admin part (product card creation, sales analytics);</li>
+      <li>user authentication and registration.</li>
+    </ul>
+    <h2>My role and what I did</h2>
+    <h3>Requirements</h3>
+    <ol>
+      <li><b>User stories</b> — 17 stories collected through surveys and questionnaires of online-store customers: viewing product information and prices, photos, reviews and ratings, availability, favorites, the cart, one-click purchase, returning to the showcase, link sharing, similar products, comparison; category navigation, showcase filtering and sorting, search by name; changing quantities and removing cart items, the total cost with promotions, a promo code.</li>
+      <li><b>Functional requirements</b> — 40+ across the three blocks:
+        <ul>
+          <li>showcase: a category tree, product cards in the list (photo, name, price/promo price, rating, availability), filters (category, price, availability), sorting (price, rating), search by name, pagination, opening a product card;</li>
+          <li>product card: 22 requirements — photos (zoom, gallery), the name, the regular and promo price, the rating, the review count, availability, the description, pickup and delivery terms, the promo code; adding to favorites, the cart and the comparison list, one-click purchase, quantity selection, returning to the catalog, link copying, similar products, opening all reviews;</li>
+          <li>cart: the list of items (photo, name, promo-aware price, quantity), quantity changes with an availability check, item removal, total recalculation, promo code application, proceeding to checkout.</li>
+        </ul>
+      </li>
+      <li><b>Use case scenarios</b> with alternative error branches: viewing a product card (3 alternatives: data not found / server unavailable / partially empty data), adding to the cart (2 alternatives: out of stock / server error), adding to favorites (3 alternatives, including the add/remove state toggle), changing a product's quantity in the cart, searching and filtering products on the showcase.</li>
+      <li><b>Non-functional requirements</b> — described across the following points:
+        <ul>
+          <li>performance (response time / throughput);</li>
+          <li>availability and fault tolerance;</li>
+          <li>data consistency;</li>
+          <li>security;</li>
+          <li>usability (UI/UX).</li>
+        </ul>
+      </li>
+    </ol>
+    <h3>Scenarios and screen forms</h3>
+    <p><b>Screen forms</b> — tables for each block: the type and element, the mandatory flag, display conditions and rules, the data source (the API method and response tag), user actions and the methods they trigger. A single specification for the web and mobile versions.</p>
+    <h3>Data model</h3>
+    <p><b>ER model</b> — a partial example: the Product, Category, Product_photos, Review, User, Cart, Cart_item entities (the list of tables and fields is not complete — only the entities significant for the described scenarios are shown):</p>
+    <div class="mermaid-box"><pre class="mermaid">
+erDiagram
+    CATEGORY ||--o{ PRODUCT : "includes"
+    PRODUCT ||--o{ PRODUCT_PHOTOS : "has"
+    PRODUCT ||--o{ REVIEW : "receives"
+    USER ||--o{ CART : "owns"
+    CART ||--o{ CART_ITEM : "contains"
+    PRODUCT ||--o{ CART_ITEM : "part of"
+    PRODUCT {
+        uuid id PK
+        uuid category_id FK
+        varchar name
+        varchar description
+        decimal price
+        decimal discount_price
+        int in_stock
+    }
+    CATEGORY {
+        uuid id PK
+        varchar name
+        varchar description
+    }
+    PRODUCT_PHOTOS {
+        uuid id PK
+        uuid product_id FK
+        varchar image_url
+        boolean is_main
+    }
+    REVIEW {
+        uuid id PK
+        uuid product_id FK
+        varchar author_name
+        smallint rating
+        varchar comment
+        date date
+    }
+    USER {
+        uuid id PK
+    }
+    CART {
+        uuid id PK
+        uuid user_id FK
+        varchar status
+        timestamp created_at
+    }
+    CART_ITEM {
+        uuid id PK
+        uuid cart_id FK
+        uuid product_id FK
+        int quantity
+        timestamp added_at
+    }
+    </pre></div>
+    <p>*(Note: a partial example — the list of tables and fields is not complete. The diagram is a mermaid rendering; the original is DBML in dbdiagram).*</p>
+    <h3>Microservices and contracts</h3>
+    <p><b>Three microservices — 11 methods</b> (input/output parameters, algorithms, parameter mapping onto DB tables, 422/500 error codes with frontend handling):</p>
+    <table class="tbl">
+      <tr><th>Service</th><th>Method</th><th>Path</th><th>Purpose</th></tr>
+      <tr><td>product_card_service</td><td>GET</td><td>/api/public/v1/products/{productId}</td><td>product card data</td></tr>
+      <tr><td>product_card_service</td><td>POST</td><td>/api/public/v1/comparisons/{comparisonId}/products</td><td>add to the comparison list</td></tr>
+      <tr><td>product_card_service</td><td>DELETE</td><td>/api/public/v1/comparisons/{comparisonId}/products/{productId}</td><td>remove from the comparison list</td></tr>
+      <tr><td>product_card_service</td><td>PUT</td><td>/api/public/v1/users/{userId}/favorites</td><td>change the favorites status</td></tr>
+      <tr><td>catalog_service</td><td>GET</td><td>/api/public/v1/products</td><td>the showcase: filters, sorting, search, pagination</td></tr>
+      <tr><td>catalog_service</td><td>GET</td><td>/api/public/v1/categories</td><td>the category tree</td></tr>
+      <tr><td>cart_service</td><td>POST</td><td>/api/public/v1/users/{userId}/carts</td><td>add an item to the cart</td></tr>
+      <tr><td>cart_service</td><td>GET</td><td>/api/public/v1/users/{userId}/carts</td><td>the cart contents and total cost</td></tr>
+      <tr><td>cart_service</td><td>PUT</td><td>/api/public/v1/users/{userId}/carts/items/{itemId}</td><td>change the quantity</td></tr>
+      <tr><td>cart_service</td><td>DELETE</td><td>/api/public/v1/users/{userId}/carts/items/{itemId}</td><td>remove an item</td></tr>
+      <tr><td>cart_service</td><td>POST</td><td>/api/public/v1/users/{userId}/carts/promocode</td><td>apply a promo code</td></tr>
+    </table>
+    <p><b>OpenAPI 3.0.1 specification</b> — the endpoints of the three services, DTO schemas (ProductDTO, ProductPhotosDTO, ProductReviewsInfoDTO, ProductResponseDTO, ErrorResponseDTO), examples.</p>
+    <p>A specification fragment — the product card retrieval method:</p>
+    <pre class="code">openapi: 3.0.1
+info:
+  title: Product card
+  version: '1.0'
+  description: API for working with the product card in an online store
+servers:
+  - url: 'https://shop.ru/api/public/v1'
+paths:
+  /products/{productId}:
+    get:
+      summary: Get product data by ID
+      tags: [viewProduct]
+      operationId: viewProductById
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductResponseDTO' }
+        '422':
+          description: Error in input parameters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponseDTO' }
+        '500':
+          description: Server unavailable
+components:
+  schemas:
+    ProductDTO:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Shampoo }
+        price: { type: number, example: 339.98 }
+        discountPrice: { type: number, example: 289.98 }
+        inStock: { type: integer, example: 10 }
+        nameCategory: { type: string, example: Shampoos }
+    ProductResponseDTO:
+      type: object
+      properties:
+        product: { $ref: '#/components/schemas/ProductDTO' }
+        photos: { type: array, items: { type: string } }
+        reviews:
+          type: object
+          properties:
+            avgReviewsRating: { type: number, example: 4.7 }
+            countReviews: { type: integer, example: 3 }
+    ErrorResponseDTO:
+      type: object
+      properties:
+        code: { type: string, example: invalid_productid_format }
+        message: { type: string }
+      required: [code, message]</pre>
+    <p>*(the fragment is abridged — the full specification is not published)*</p>
+    <h2>Scenario "Viewing a product card"</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as "Buyer"
+    participant W as "Store app (web/mobile)"
+    participant S as "product_card_service"
+    participant DB as "PostgreSQL"
+
+    U->>W: click on a product in the showcase
+    W->>S: GET /api/public/v1/products/{productId}
+    S->>S: productId validation (UUID)
+    alt productId is invalid
+        S-->>W: 422 invalid_productid_format
+        W-->>U: "Data loading error" + "Back" / "Report to tech support"
+    else validation passed
+        S->>DB: fetch Product + Category + Product_photos + Review aggregates
+        alt data found and complete
+            DB-->>S: product data
+            S-->>W: 200 OK (ProductResponseDTO)
+            W-->>U: the product card: photos, prices, rating, availability
+        else data not found
+            S-->>W: 404 product_not_found
+            W-->>U: "An error occurred while loading the product data" + "Back"
+        else partially empty data (no photo or price)
+            S-->>W: 200 with incomplete data
+            W-->>U: "Data loading error" + "Back" / "Report to tech support"
+        end
+    else server unavailable
+        W-->>U: "The service is unavailable. Please try again" + "Try again"
+    end
+    </pre></div>
+    <h2>Scenario "Adding a product to the cart"</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as "Buyer"
+    participant W as "Store app (web/mobile)"
+    participant S as "cart_service"
+    participant DB as "PostgreSQL"
+
+    U->>W: quantity selection + "Add to cart"
+    W->>S: POST /api/public/v1/users/{userId}/carts {productId, quantity}
+    S->>S: field validation (UUID, quantity ≥ 1)
+    alt validation passed
+        S->>DB: availability check: in_stock ≥ quantity
+        alt the quantity is available
+            S->>DB: INSERT the item (or UPDATE the quantity — idempotent by user_id + product_id)
+            S-->>W: 200 OK — the product is added
+            W-->>U: "The product has been added to the cart"
+        else not enough in stock
+            S-->>W: 422 out_of_stock
+            W-->>U: "This product is out of stock in the requested quantity" → back to step 1
+        end
+    else field validation error
+        S-->>W: 422 invalid_format
+        W-->>U: "Error adding the product to the cart"
+    else server unavailable
+        W-->>U: "Error adding the product to the cart. Please try later"
+    end
+    </pre></div>
+    <h2>Key decisions</h2>
+    <ol>
+      <li><b>A single public API</b> for the website and the mobile app: one specification of screen forms and methods for both platforms — no contract duplication.</li>
+      <li><b>Cart idempotency</b>: re-adding a product does not create a duplicate item but updates the quantity (the <code>user_id + product_id</code> key).</li>
+      <li><b>An availability check when adding to the cart</b>: <code>in_stock ≥ quantity</code> — with a dedicated <code>out_of_stock</code> error code and a clear message to the buyer.</li>
+      <li><b>A unified 422/500 error model</b>: <code>ErrorResponseDTO</code> with a machine-readable code (<code>invalid_productid_format</code>, <code>productid_is_not_null</code>, <code>internal_server_error</code>, etc.) and prescribed frontend handling for each code.</li>
+      <li><b>Dual storage of favorites and comparison lists</b>: session-based for unauthenticated users, in the DB for authenticated ones (synced on login) — a direct consequence of the role model.</li>
+    </ol>
+    <h2>Role model</h2>
+    <p>A CRUD role × object matrix (4 roles, 7 objects):</p>
+    <table class="tbl">
+      <tr><th>Role / object</th><th>Product card</th><th>Favorites (session)</th><th>Favorites (DB)</th><th>Comparison (session)</th><th>Comparison (DB)</th><th>Review</th><th>Review comment</th></tr>
+      <tr><td>Unauthenticated user</td><td>R</td><td>CRUD</td><td>–</td><td>CRUD</td><td>–</td><td>R</td><td>R</td></tr>
+      <tr><td>Authenticated user</td><td>R</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>R</td></tr>
+      <tr><td>Content manager</td><td>CRU</td><td>–</td><td>–</td><td>–</td><td>–</td><td>R</td><td>CRUD</td></tr>
+      <tr><td>Administrator</td><td>CRUD</td><td>–</td><td>–</td><td>–</td><td>–</td><td>RD</td><td>CRUD</td></tr>
+    </table>
+    <h2>Result</h2>
+    <ul>
+      <li>The full design package for the buyer interface (3 blocks): 17 user stories → 40+ FRs and NFRs → use cases with alternative branches → screen forms → the ER model (7 entities) + SQL → the contracts of 11 methods across three microservices → OpenAPI 3.0.1 → the role model</li>
+      <li>A single public API for the website and the mobile app</li>
+      <li>The project is under NDA — the published information is incomplete (the full design package is not subject to disclosure)</li>
+    </ul>
+    <h2>Tech stack</h2>
+    <ul class="chips">
+      <li class="chip">User Stories</li><li class="chip">Use Case</li><li class="chip">UML (Sequence)</li>
+      <li class="chip">ERD</li><li class="chip">CRUD matrix (role model)</li><li class="chip">PostgreSQL</li>
+      <li class="chip">SQL</li><li class="chip">REST API</li><li class="chip">OpenAPI 3.0.1</li>
+      <li class="chip">dbdiagrams.io</li><li class="chip">DBeaver</li>
+    </ul>
+  </article>
+  <footer>© 2026 Sergey Sozonov · <a href="./">← All projects</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
+</script>
+</body>
+</html>

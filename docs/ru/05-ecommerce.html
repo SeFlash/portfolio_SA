@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проект 5 · Интернет-магазин: интерфейс покупателя — Сергей Созонов</title>
+<meta name="description" content="Проект: проектирование интерфейса покупателя интернет-магазина — витрина, карточка товара, корзина. 3 микросервиса, 11 методов, OpenAPI 3.0.1, ERD, ролевая модель.">
+<meta property="og:title" content="Сергей Созонов — системный аналитик · финтех">
+<meta property="og:description" content="Событийные интеграции · REST API · Kafka · AsyncAPI · модели данных · комплаенс">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='69' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>SA</text></svg>">
+<link rel="alternate" hreflang="ru" href="https://seflash.github.io/portfolio_SA/ru/05-ecommerce.html">
+<link rel="alternate" hreflang="en" href="https://seflash.github.io/portfolio_SA/en/05-ecommerce.html">
+<link rel="alternate" hreflang="x-default" href="https://seflash.github.io/portfolio_SA/">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="phead">
+    <div class="phead-row">
+      <a class="back" href="./">← Все проекты</a>
+      <nav class="lang" aria-label="Язык / Language"><b>RU</b><a href="../en/05-ecommerce.html" hreflang="en">EN</a></nav>
+    </div>
+    <p class="eyebrow">Портфолио · системный аналитик</p>
+    <h1>Проект 5. Интернет-магазин: интерфейс покупателя — витрина, карточка товара, корзина</h1>
+    <blockquote class="pquote">E-commerce, интернет-магазин товаров бытовой химии · роль: системный аналитик — полный цикл проектирования функционала «Покупатель»: от пользовательских историй и требований до модели данных, контрактов REST API и OpenAPI · проект под NDA — публикуется неполная версия</blockquote>
+  </header>
+  <article class="pbody">
+    <h2>Контекст</h2>
+    <p>Интернет-магазин для продажи товаров бытовой химии. Часть «Покупатель» системы включает три функциональных блока:</p>
+    <ul>
+      <li><b>витрина товаров (каталог)</b> — дерево категорий, список товаров с фильтрацией, сортировкой, поиском и пагинацией;</li>
+      <li><b>карточка товара</b> — детальная информация о товаре: фото, цены (в том числе акционные), рейтинг и отзывы, наличие; действия — избранное, сравнение, корзина, покупка в 1 клик;</li>
+      <li><b>корзина</b> — список выбранных товаров: количества, итоговая стоимость с учётом акций, промокод, переход к оформлению заказа.</li>
+    </ul>
+    <p>Исходные условия: возможны самовывоз и доставка товара, в ИМ проводятся акции, разрабатываются веб-сайт и мобильное приложение (единый публичный API).</p>
+    <h2>Задача</h2>
+    <p>Спроектировать функционал трёх блоков интерфейса покупателя: пользовательские истории, функциональные и нефункциональные требования, Use Case-сценарии, экранные формы, модель данных, контракты микросервисов и спецификацию OpenAPI.</p>
+    <h2>Границы проекта</h2>
+    <p><b>В область проектирования входит</b> функционал трёх блоков интерфейса покупателя (витрина, карточка товара, корзина): требования, сценарии, экранные формы, модель данных, контракты API.</p>
+    <p><b>Вне области проектирования:</b></p>
+    <ul>
+      <li>оформление заказа и оплата (переход из корзины к checkout);</li>
+      <li>процессы доставки и самовывоза;</li>
+      <li>CRUD отзывов и комментариев (в блоке «Покупатель» — только чтение; создание и модерация — смежные блоки);</li>
+      <li>часть «Администратор» ИМ (создание карточек товаров, аналитика продаж);</li>
+      <li>авторизация и регистрация пользователей.</li>
+    </ul>
+    <h2>Моя роль и что сделал</h2>
+    <h3>Требования</h3>
+    <ol>
+      <li><b>Пользовательские истории (User Stories)</b> — 17 историй, собранных по результатам опросов и анкетирования покупателей интернет-магазинов: просмотр информации о товаре и цены, фото, отзывы и рейтинг, наличие, избранное, корзина, покупка в 1 клик, возврат к витрине, шаринг ссылки, похожие товары, сравнение; навигация по категориям, фильтрация и сортировка витрины, поиск по названию; изменение количества и удаление позиций корзины, итоговая стоимость с учётом акций, промокод.</li>
+      <li><b>Функциональные требования</b> — 40+ требований по трём блокам:
+        <ul>
+          <li>витрина: дерево категорий, карточки товаров в списке (фото, название, цена/акционная цена, рейтинг, наличие), фильтры (категория, цена, наличие), сортировка (цена, рейтинг), поиск по названию, пагинация, переход в карточку товара;</li>
+          <li>карточка товара: 22 требования — фото (масштабирование, листание), название, цена без акции и по акции, рейтинг, количество отзывов, наличие, описание, условия самовывоза и доставки, промокод; добавление в избранное, корзину, список сравнения, покупка в 1 клик, выбор количества, возврат к каталогу, копирование ссылки, похожие товары, открытие всех отзывов;</li>
+          <li>корзина: список позиций (фото, название, цена с учётом акции, количество), изменение количества с проверкой наличия, удаление позиций, пересчёт итоговой стоимости, применение промокода, переход к оформлению заказа.</li>
+        </ul>
+      </li>
+      <li><b>Use Case-сценарии</b> с альтернативными ветками ошибок: просмотр карточки товара (3 альта: данные не найдены / сервер недоступен / частично пустые данные), добавление в корзину (2 альта: нет в наличии / ошибка сервера), добавление в избранное (3 альта, включая переключение состояния «добавить/удалить»), изменение количества товара в корзине, поиск и фильтрация товаров на витрине.</li>
+      <li><b>Нефункциональные требования</b> — описаны по следующим пунктам:
+        <ul>
+          <li>производительность (время отклика / пропускная способность);</li>
+          <li>доступность и отказоустойчивость;</li>
+          <li>согласованность данных;</li>
+          <li>безопасность;</li>
+          <li>удобство использования (UI/UX).</li>
+        </ul>
+      </li>
+    </ol>
+    <h3>Сценарии и экранные формы</h3>
+    <p><b>Экранные формы</b> — таблицы по каждому блоку: тип и элемент, обязательность, условие и правила отображения, источник данных (метод API и тег ответа), действия пользователя и активируемые методы. Единая спецификация для веб- и мобильной версий.</p>
+    <h3>Модель данных</h3>
+    <p><b>ER-модель</b> — частичный пример: сущности Product, Category, Product_photos, Review, User, Cart, Cart_item (список таблиц и полей не полный — показаны сущности, значимые для описанных сценариев):</p>
+    <div class="mermaid-box"><pre class="mermaid">
+erDiagram
+    CATEGORY ||--o{ PRODUCT : "включает"
+    PRODUCT ||--o{ PRODUCT_PHOTOS : "имеет"
+    PRODUCT ||--o{ REVIEW : "получает"
+    USER ||--o{ CART : "владеет"
+    CART ||--o{ CART_ITEM : "содержит"
+    PRODUCT ||--o{ CART_ITEM : "в составе"
+    PRODUCT {
+        uuid id PK
+        uuid category_id FK
+        varchar name
+        varchar description
+        decimal price
+        decimal discount_price
+        int in_stock
+    }
+    CATEGORY {
+        uuid id PK
+        varchar name
+        varchar description
+    }
+    PRODUCT_PHOTOS {
+        uuid id PK
+        uuid product_id FK
+        varchar image_url
+        boolean is_main
+    }
+    REVIEW {
+        uuid id PK
+        uuid product_id FK
+        varchar author_name
+        smallint rating
+        varchar comment
+        date date
+    }
+    USER {
+        uuid id PK
+    }
+    CART {
+        uuid id PK
+        uuid user_id FK
+        varchar status
+        timestamp created_at
+    }
+    CART_ITEM {
+        uuid id PK
+        uuid cart_id FK
+        uuid product_id FK
+        int quantity
+        timestamp added_at
+    }
+    </pre></div>
+    <p>*(Примечание: частичный пример — перечень таблиц и полей не полный. Пример диаграммы с использованием mermaid, оригинал — DBML в dbdiagram).*</p>
+    <h3>Микросервисы и контракты</h3>
+    <p><b>Три микросервиса — 11 методов</b> (входные/выходные параметры, алгоритмы, маппинг параметров на таблицы БД, коды ошибок 422/500 с обработкой на фронтенде):</p>
+    <table class="tbl">
+      <tr><th>Сервис</th><th>Метод</th><th>Путь</th><th>Назначение</th></tr>
+      <tr><td>product_card_service</td><td>GET</td><td>/api/public/v1/products/{productId}</td><td>данные карточки товара</td></tr>
+      <tr><td>product_card_service</td><td>POST</td><td>/api/public/v1/comparisons/{comparisonId}/products</td><td>добавить в список сравнения</td></tr>
+      <tr><td>product_card_service</td><td>DELETE</td><td>/api/public/v1/comparisons/{comparisonId}/products/{productId}</td><td>удалить из списка сравнения</td></tr>
+      <tr><td>product_card_service</td><td>PUT</td><td>/api/public/v1/users/{userId}/favorites</td><td>изменить статус в избранном</td></tr>
+      <tr><td>catalog_service</td><td>GET</td><td>/api/public/v1/products</td><td>витрина: фильтры, сортировка, поиск, пагинация</td></tr>
+      <tr><td>catalog_service</td><td>GET</td><td>/api/public/v1/categories</td><td>дерево категорий</td></tr>
+      <tr><td>cart_service</td><td>POST</td><td>/api/public/v1/users/{userId}/carts</td><td>добавить позицию в корзину</td></tr>
+      <tr><td>cart_service</td><td>GET</td><td>/api/public/v1/users/{userId}/carts</td><td>содержимое корзины и итоговая стоимость</td></tr>
+      <tr><td>cart_service</td><td>PUT</td><td>/api/public/v1/users/{userId}/carts/items/{itemId}</td><td>изменить количество</td></tr>
+      <tr><td>cart_service</td><td>DELETE</td><td>/api/public/v1/users/{userId}/carts/items/{itemId}</td><td>удалить позицию</td></tr>
+      <tr><td>cart_service</td><td>POST</td><td>/api/public/v1/users/{userId}/carts/promocode</td><td>применить промокод</td></tr>
+    </table>
+    <p><b>Спецификация OpenAPI 3.0.1</b> — эндпоинты трёх сервисов, DTO-схемы (ProductDTO, ProductPhotosDTO, ProductReviewsInfoDTO, ProductResponseDTO, ErrorResponseDTO), примеры.</p>
+    <p>Фрагмент спецификации — метод получения карточки товара:</p>
+    <pre class="code">openapi: 3.0.1
+info:
+  title: Карточка товара
+  version: '1.0'
+  description: API для работы с карточкой товара в интернет-магазине
+servers:
+  - url: 'https://shop.ru/api/public/v1'
+paths:
+  /products/{productId}:
+    get:
+      summary: Получение данных товара по ID
+      tags: [viewProduct]
+      operationId: viewProductById
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductResponseDTO' }
+        '422':
+          description: Ошибка во входных параметрах
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponseDTO' }
+        '500':
+          description: Сервер недоступен
+components:
+  schemas:
+    ProductDTO:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Шампунь }
+        price: { type: number, example: 339.98 }
+        discountPrice: { type: number, example: 289.98 }
+        inStock: { type: integer, example: 10 }
+        nameCategory: { type: string, example: Шампуни }
+    ProductResponseDTO:
+      type: object
+      properties:
+        product: { $ref: '#/components/schemas/ProductDTO' }
+        photos: { type: array, items: { type: string } }
+        reviews:
+          type: object
+          properties:
+            avgReviewsRating: { type: number, example: 4.7 }
+            countReviews: { type: integer, example: 3 }
+    ErrorResponseDTO:
+      type: object
+      properties:
+        code: { type: string, example: invalid_productid_format }
+        message: { type: string }
+      required: [code, message]</pre>
+    <p>*(фрагмент приведён сокращённо — полная спецификация не публикуется)*</p>
+    <h2>Сценарий «Просмотр карточки товара»</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as "Покупатель"
+    participant W as "Приложение ИМ (веб/моб.)"
+    participant S as "product_card_service"
+    participant DB as "PostgreSQL"
+
+    U->>W: клик по товару на витрине
+    W->>S: GET /api/public/v1/products/{productId}
+    S->>S: валидация productId (UUID)
+    alt productId невалиден
+        S-->>W: 422 invalid_productid_format
+        W-->>U: «Ошибка загрузки данных» + «Назад» / «Сообщить в тех. поддержку»
+    else валидация пройдена
+        S->>DB: выборка Product + Category + Product_photos + агрегаты Review
+        alt данные найдены и полные
+            DB-->>S: данные товара
+            S-->>W: 200 OK (ProductResponseDTO)
+            W-->>U: карточка товара: фото, цены, рейтинг, наличие
+        else данные не найдены
+            S-->>W: 404 product_not_found
+            W-->>U: «Произошла ошибка при загрузке данных о товаре» + «Назад»
+        else частично пустые данные (нет фото или цены)
+            S-->>W: 200 с неполными данными
+            W-->>U: «Ошибка загрузки данных» + «Назад» / «Сообщить в тех. поддержку»
+        end
+    else сервер недоступен
+        W-->>U: «Сервис недоступен. Попробуйте ещё раз» + «Попробовать снова»
+    end
+    </pre></div>
+    <h2>Сценарий «Добавление товара в корзину»</h2>
+    <div class="mermaid-box"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as "Покупатель"
+    participant W as "Приложение ИМ (веб/моб.)"
+    participant S as "cart_service"
+    participant DB as "PostgreSQL"
+
+    U->>W: выбор количества + «Добавить в корзину»
+    W->>S: POST /api/public/v1/users/{userId}/carts {productId, quantity}
+    S->>S: валидация полей (UUID, quantity ≥ 1)
+    alt валидация пройдена
+        S->>DB: проверка наличия: in_stock ≥ quantity
+        alt количество доступно
+            S->>DB: INSERT позиции (или UPDATE количества — идемпотентно по user_id + product_id)
+            S-->>W: 200 OK — товар добавлен
+            W-->>U: «Товар добавлен в корзину»
+        else нет в наличии в нужном количестве
+            S-->>W: 422 out_of_stock
+            W-->>U: «Такой товар в нужном количестве закончился» → возврат к п.1
+        end
+    else ошибка валидации полей
+        S-->>W: 422 invalid_format
+        W-->>U: «Ошибка добавления товара в корзину»
+    else сервер недоступен
+        W-->>U: «Ошибка добавления товара в корзину. Попробуйте позже»
+    end
+    </pre></div>
+    <h2>Ключевые решения</h2>
+    <ol>
+      <li><b>Единый публичный API</b> для веб-сайта и мобильного приложения: одна спецификация экранных форм и методов на обе платформы — без дублирования контрактов.</li>
+      <li><b>Идемпотентность корзины</b>: повторное добавление товара не создаёт дубль позиции, а обновляет количество (ключ <code>user_id + product_id</code>).</li>
+      <li><b>Проверка наличия при добавлении в корзину</b>: <code>in_stock ≥ quantity</code> — с отдельным кодом ошибки <code>out_of_stock</code> и понятным сообщением покупателю.</li>
+      <li><b>Единая модель ошибок 422/500</b>: <code>ErrorResponseDTO</code> с машинным кодом (<code>invalid_productid_format</code>, <code>productid_is_not_null</code>, <code>internal_server_error</code> и др.) и предписанной обработкой на фронтенде для каждого кода.</li>
+      <li><b>Двойное хранение избранного и списков сравнения</b>: сессионное для неавторизованных пользователей, в БД — для авторизованных (синхронизация при авторизации) — прямое следствие ролевой модели.</li>
+    </ol>
+    <h2>Ролевая модель</h2>
+    <p>CRUD-матрица «роль × объект» (4 роли, 7 объектов):</p>
+    <table class="tbl">
+      <tr><th>Роль / объект</th><th>Карточка товара</th><th>Избранное (сессия)</th><th>Избранное (БД)</th><th>Сравнение (сессия)</th><th>Сравнение (БД)</th><th>Отзыв</th><th>Комментарий к отзыву</th></tr>
+      <tr><td>Неавторизованный пользователь</td><td>R</td><td>CRUD</td><td>–</td><td>CRUD</td><td>–</td><td>R</td><td>R</td></tr>
+      <tr><td>Авторизованный пользователь</td><td>R</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>CRUD</td><td>R</td></tr>
+      <tr><td>Контент-менеджер</td><td>CRU</td><td>–</td><td>–</td><td>–</td><td>–</td><td>R</td><td>CRUD</td></tr>
+      <tr><td>Администратор</td><td>CRUD</td><td>–</td><td>–</td><td>–</td><td>–</td><td>RD</td><td>CRUD</td></tr>
+    </table>
+    <h2>Результат</h2>
+    <ul>
+      <li>Полный пакет проектирования интерфейса покупателя (3 блока): 17 User Stories → 40+ ФТ и НФТ → Use Case с альтернативными ветками → экранные формы → ER-модель (7 сущностей) + SQL → контракты 11 методов трёх микросервисов → OpenAPI 3.0.1 → ролевая модель</li>
+      <li>Единый публичный API для веб-сайта и мобильного приложения</li>
+      <li>Проект под NDA — публикуемая информация неполная (полный пакет проектной документации раскрытию не подлежит)</li>
+    </ul>
+    <h2>Технологический стек</h2>
+    <ul class="chips">
+      <li class="chip">User Stories</li><li class="chip">Use Case</li><li class="chip">UML (Sequence)</li>
+      <li class="chip">ERD</li><li class="chip">CRUD-матрица (ролевая модель)</li><li class="chip">PostgreSQL</li>
+      <li class="chip">SQL</li><li class="chip">REST API</li><li class="chip">OpenAPI 3.0.1</li>
+      <li class="chip">dbdiagrams.io</li><li class="chip">DBeaver</li>
+    </ul>
+  </article>
+  <footer>© 2026 Сергей Созонов · <a href="./">← Все проекты</a> · Telegram: <a href="https://t.me/sozonov_serg">@sozonov_serg</a> · <a href="mailto:seflash112@gmail.com">seflash112@gmail.com</a></footer>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs';
+mermaid.initialize({ startOnLoad: true, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose' });
+</script>
+</body>
+</html>
